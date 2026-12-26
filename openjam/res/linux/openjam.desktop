@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=OpenJam
+Exec=AppRun
+Icon=openjam
+Categories=Game;
+Terminal=false

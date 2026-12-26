@@ -37,6 +37,8 @@ if getattr(sys, "frozen", False):
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import modkit
+import online_panel
+from uilang import tr
 
 
 class Relay:
@@ -126,6 +128,29 @@ def game_folder_near(start):
     return None
 
 
+def offer_delete(parent, paths, what):
+    """After installing: the installer file is no longer needed."""
+    paths = [p for p in paths if p.is_file()]
+    if not paths:
+        return
+    size = sum(p.stat().st_size for p in paths) / (1024 * 1024)
+    if not messagebox.askyesno(
+            TITLE,
+            tr("%s is installed.\n\nDelete the installation file%s? (%.0f MB)\n\n%s\n\n"
+               "The game no longer needs it. %s",
+               "%s ya está instalado.\n\n¿Borrar el archivo de instalación%s? (%.0f MB)\n\n%s\n\n"
+               "El juego ya no lo necesita. %s")
+            % (what, "" if len(paths) == 1 else "s", size, "\n".join(p.name for p in paths),
+               tr("It goes to the Recycle Bin; empty the Recycle Bin to free the space.", "Va a la Papelera; vacíala para liberar el espacio.")
+               if os.name == "nt" else tr("It will be deleted permanently.", "Se borrará definitivamente.")),
+            default="no", parent=parent):
+        return
+    try:
+        modkit.discard(paths)
+    except OSError as exc:
+        messagebox.showerror(TITLE, str(exc), parent=parent)
+
+
 class Card(tk.Frame):
     """One installed game, drawn the way the in-game list draws it."""
 
@@ -136,7 +161,8 @@ class Card(tk.Frame):
         self.on_pick = on_pick
         self.columnconfigure(0, weight=1)
 
-        self.name = tk.Label(self, text=mod.get("name", mod["id"]).upper(),
+        self.name = tk.Label(self, text=(tr("Base game", "Juego base") if mod["id"] == modkit.BASE
+                                   else mod.get("name", mod["id"])).upper(),
                              bg=ROW, fg=TEXT, anchor="w", font=fonts["row"])
         self.name.grid(row=0, column=0, sticky="w", padx=14, pady=(9, 0))
         self.mark = tk.Label(self, text="", bg=ROW, fg=ORANGE, anchor="e",
@@ -145,13 +171,13 @@ class Card(tk.Frame):
 
         bits = []
         if mod.get("version"):
-            bits.append("Version " + mod["version"])
+            bits.append(tr("Version ", "Versión ") + mod["version"])
         if mod.get("author"):
-            bits.append("by " + mod["author"])
+            bits.append(tr("by ", "por ") + mod["author"])
         if mod.get("files"):
-            bits.append("%s files changed" % mod["files"])
+            bits.append(tr("%s files changed", "%s archivos cambiados") % mod["files"])
         if not bits:
-            bits.append("The game as EA shipped it")
+            bits.append(tr("The game as EA shipped it", "El juego tal como lo publicó EA"))
         self.detail = tk.Label(self, text="   ".join(bits), bg=ROW, fg=QUIET,
                                anchor="w", font=fonts["small"])
         self.detail.grid(row=1, column=0, columnspan=2, sticky="w", padx=14,
@@ -174,12 +200,23 @@ class Card(tk.Frame):
                        highlightthickness=3 if selected else 2)
         for w in (self.name, self.detail, self.mark):
             w.configure(bg=fill)
-        self.mark.configure(text="LOADED" if active else "")
+        self.mark.configure(text=tr("LOADED", "EN USO") if active else "")
+
+
+def fit_screen(window):
+    """Off Windows, keep the text small enough for the screen: some TV setups
+    report a DPI so high that the window no longer fits."""
+    if os.name == "nt":
+        return
+    limit = window.winfo_screenheight() / 540      # 2 pixels per point at 1080p
+    if float(window.tk.call("tk", "scaling")) > limit:
+        window.tk.call("tk", "scaling", limit)
 
 
 class Manager(tk.Tk):
     def __init__(self, game):
         super().__init__()
+        fit_screen(self)
         self.game = Path(game)
         self.jobs = queue.Queue()
         self.working = False
@@ -203,6 +240,7 @@ class Manager(tk.Tk):
             "status": (text, 9),
         }
         self._build()
+        online_panel.add_online_panel(self, self.game)
         self.refresh()
         self.after(80, self._drain)
         # Anything the working parts print belongs on the status line; in a
@@ -244,14 +282,15 @@ class Manager(tk.Tk):
             self.window, width=e.width))
         self.canvas.bind_all("<MouseWheel>", self._wheel)
 
-        tk.Frame(self, bg=LINE, height=2).pack(fill="x", padx=22, pady=(12, 0))
+        rule = tk.Frame(self, bg=LINE, height=2)
+        rule.pack(fill="x", padx=22, pady=(12, 0))
         feet = tk.Frame(self, bg=INK)
         feet.pack(fill="x", padx=22, pady=14)
-        self.install = self._button(feet, "Install a mod", self.on_add,
+        self.install = self._button(feet, tr("Install a mod", "Instalar un mod"), self.on_add,
                                     accent=True)
-        self.remove = self._button(feet, "Remove", self.on_remove)
-        self.default = self._button(feet, "Load this one", self.on_active)
-        self.play = self._button(feet, "Play", self.on_play, side="right")
+        self.remove = self._button(feet, tr("Remove", "Quitar"), self.on_remove)
+        self.default = self._button(feet, tr("Load this one", "Cargar este"), self.on_active)
+        self.play = self._button(feet, tr("Play", "Jugar"), self.on_play, side="right")
 
         self.status = tk.Label(self, text="", bg=INK, fg=QUIET, anchor="w",
                                font=self.fonts["status"])
@@ -260,8 +299,18 @@ class Manager(tk.Tk):
         self.bar.pack(fill="x", padx=22, pady=(4, 14))
         self.bar_fill = tk.Frame(self.bar, bg=ORANGE, height=4, width=0)
         self.bar_fill.place(x=0, y=0)
-        self.say("Pick a mod you have downloaded and it will be installed for "
-                 "you.")
+        if os.name != "nt":
+            # Pack the buttons from the bottom first, so a short screen shrinks
+            # the list instead of cutting them off.
+            body.pack_forget()
+            for part in (self.bar, self.status, feet, rule):
+                info = part.pack_info()
+                info.pop("in", None)
+                part.pack_forget()
+                part.pack(**dict(info, side="bottom"))
+            body.pack(fill="both", expand=True, padx=22)
+        self.say(tr("Pick a mod you have downloaded and it will be installed for you.",
+                    "Elige un mod que hayas descargado y se instalará solo."))
 
     def _button(self, parent, text, command, accent=False, side="left"):
         b = tk.Button(parent, text=text, command=command, relief="flat",
@@ -338,7 +387,9 @@ class Manager(tk.Tk):
         try:
             while True:
                 kind, payload = self.jobs.get_nowait()
-                if kind in ("say", "said"):
+                if kind == "cleanup":
+                    offer_delete(self, *payload)
+                elif kind in ("say", "said"):
                     self.say(payload)
                     if kind == "say":
                         self.note(payload)
@@ -354,7 +405,7 @@ class Manager(tk.Tk):
                     if payload:
                         messagebox.showerror(TITLE, payload)
                     else:
-                        self.say("Done.")
+                        self.say(tr("Done.", "Listo."))
         except queue.Empty:
             pass
         self.after(80, self._drain)
@@ -389,15 +440,25 @@ class Manager(tk.Tk):
 
     def on_add(self):
         picked = filedialog.askopenfilename(
-            parent=self, title="Pick the mod you downloaded",
-            filetypes=[("PS3 mod package", "*.pkg"), ("All files", "*.*")])
+            parent=self, title=tr("Pick the mod you downloaded", "Elige el mod que descargaste"),
+            filetypes=[(tr("PS3 mod package", "Paquete de mod de PS3"), "*.pkg"), (tr("All files", "Todos los archivos"), "*.*")])
         if not picked:
             return
-        suggested = Path(picked).stem.replace("_", " ").replace("-", " ")
+        suggested = modkit.short_name(Path(picked).name)
         name = simpledialog.askstring(
-            TITLE, "What should this mod be called in the game's list?",
+            TITLE, tr("What should this mod be called in the game's list?", "¿Con qué nombre aparecerá este mod en la lista del juego?"),
             initialvalue=suggested, parent=self)
         if not name:
+            return
+        if modkit.same_mod(self.game, name) and not messagebox.askyesno(
+                TITLE,
+                tr("%s is already installed.\n\n"
+                   "A mod's Part_1 and Part_2 files are one mod: picking either "
+                   "installs both.\n\nInstall it again?",
+                   "%s ya está instalado.\n\n"
+                   "Los archivos Part_1 y Part_2 son un solo mod: al elegir cualquiera "
+                   "se instalan los dos.\n\n¿Instalarlo otra vez?")
+                % modkit.short_name(name), parent=self):
             return
 
         def work():
@@ -405,17 +466,20 @@ class Manager(tk.Tk):
                 self.game, picked, name=name,
                 say=lambda s: self.jobs.put(("say", s)),
                 progress=lambda d, t: self.jobs.put(("progress", (d, t))))
+            self.jobs.put(("cleanup", (modkit.package_parts(picked), name)))
         self._run(work)
 
     def on_remove(self):
         if not self.selected or self.selected == modkit.BASE:
-            messagebox.showinfo(TITLE, "The base game cannot be removed.")
+            messagebox.showinfo(TITLE, tr("The base game cannot be removed.", "El juego base no se puede quitar."))
             return
         name = self.cards[self.selected].mod.get("name", self.selected)
         keep = messagebox.askyesnocancel(
             TITLE,
-            "Remove %s?\n\nYes  -  remove it, keep its saves\n"
-            "No   -  remove it and its saves too" % name, parent=self)
+            tr("Remove %s?\n\nYes  -  remove it, keep its saves\n"
+               "No   -  remove it and its saves too",
+               "¿Quitar %s?\n\nSí  -  quitarlo y conservar sus partidas\n"
+               "No  -  quitarlo y borrar también sus partidas") % name, parent=self)
         if keep is None:
             return
         chosen = self.selected
@@ -430,13 +494,13 @@ class Manager(tk.Tk):
             return
         modkit.set_active(self.game, self.selected)
         name = self.cards[self.selected].mod.get("name", self.selected)
-        self.say("The game will load %s." % name)
+        self.say(tr("The game will load %s.", "El juego cargará %s.") % name)
         self._paint()
 
     def on_play(self):
         try:
             modkit.play(self.game)
-            self.say("Starting the game.")
+            self.say(tr("Starting the game.", "Abriendo el juego."))
         except Exception as exc:
             messagebox.showerror(TITLE, str(exc), parent=self)
 
@@ -446,6 +510,7 @@ class FirstRun(tk.Tk):
 
     def __init__(self, folder, container, game_exe):
         super().__init__()
+        fit_screen(self)
         self.title(TITLE)
         self.configure(bg=INK)
         self.resizable(False, False)
@@ -456,13 +521,18 @@ class FirstRun(tk.Tk):
         head = ("Segoe UI Semibold", 17)
         body = ("Segoe UI", 10)
 
-        tk.Label(self, text="READY TO SET UP", bg=INK, fg=ORANGE,
+        tk.Label(self, text=tr("READY TO SET UP", "LISTO PARA PREPARAR"), bg=INK, fg=ORANGE,
                  font=head).pack(padx=28, pady=(26, 10), anchor="w")
-        blurb = ("Found your copy of the game:\n"
-                 "        {}\n\n"
-                 "It has to be unpacked before it can be played. That takes\n"
-                 "a minute or two and about 850 MB beside it. Your original\n"
-                 "file is left where it is.").format(container.name)
+        blurb = tr("Found your copy of the game:\n"
+                   "        {}\n\n"
+                   "It has to be unpacked before it can be played. That takes\n"
+                   "a minute or two and about 850 MB beside it. Your original\n"
+                   "file is left where it is.",
+                   "Encontré tu copia del juego:\n"
+                   "        {}\n\n"
+                   "Hay que desempaquetarla antes de jugar. Tarda uno o dos\n"
+                   "minutos y ocupa unos 850 MB al lado. Tu archivo original\n"
+                   "se queda donde está.").format(container.name)
         tk.Label(self, text=blurb,
                  bg=INK, fg=TEXT, justify="left",
                  font=body).pack(padx=28, anchor="w")
@@ -479,11 +549,11 @@ class FirstRun(tk.Tk):
         row.pack(padx=28, pady=(18, 26), anchor="w")
         style = dict(relief="flat", font=("Segoe UI Semibold", 10), padx=18,
                      pady=8, bd=0, cursor="hand2", disabledforeground=QUIET)
-        self.go = tk.Button(row, text="Unpack it", command=self.start,
+        self.go = tk.Button(row, text=tr("Unpack it", "Desempaquetar"), command=self.start,
                             bg=ORANGE, fg=INK, activebackground="#ffb864",
                             activeforeground=INK, **style)
         self.go.pack(side="left")
-        tk.Button(row, text="Not now", command=self.destroy, bg=ROW, fg=TEXT,
+        tk.Button(row, text=tr("Not now", "Ahora no"), command=self.destroy, bg=ROW, fg=TEXT,
                   activebackground=LINE, activeforeground=TEXT,
                   **style).pack(side="left", padx=(10, 0))
         self.jobs = queue.Queue()
@@ -503,9 +573,13 @@ class FirstRun(tk.Tk):
                     self.ok = payload
                     if not payload:
                         messagebox.showerror(
-                            TITLE, "That file would not unpack. It should be "
-                                   "the one from your console's drive, about "
-                                   "850 MB, with no file extension.")
+                            TITLE, tr("That file would not unpack. It should be "
+                               "the one from your console's drive, about "
+                               "850 MB, with no file extension.",
+                               "Ese archivo no se pudo desempaquetar. Debe ser el del disco "
+                               "de tu consola, de unos 850 MB y sin extensión."))
+                    else:
+                        offer_delete(self, [Path(self.container)], tr("The game", "El juego"))
                     self.destroy()
         except queue.Empty:
             pass
@@ -583,12 +657,17 @@ def main():
         picker.withdraw()
         messagebox.showinfo(
             TITLE,
-            "I could not find the game.\n\n"
-            "Put your copy of NBA JAM: On Fire Edition in this folder - the "
-            "one file from your console's drive, about 850 MB, with no file "
-            "extension - and run this again.\n\n"
-            "Or point me at a folder where the game is already unpacked.")
-        picked = filedialog.askdirectory(title="Where is the game?")
+            tr("I could not find the game.\n\n"
+               "Put your copy of NBA JAM: On Fire Edition in this folder - the "
+               "one file from your console's drive, about 850 MB, with no file "
+               "extension - and run this again.\n\n"
+               "Or point me at a folder where the game is already unpacked.",
+               "No encontré el juego.\n\n"
+               "Pon en esta carpeta tu copia de NBA JAM: On Fire Edition (el archivo "
+               "del disco de tu consola, de unos 850 MB y sin extensión) y vuelve "
+               "a abrir este programa.\n\n"
+               "O indícame una carpeta donde el juego ya esté desempaquetado."))
+        picked = filedialog.askdirectory(title=tr("Where is the game?", "¿Dónde está el juego?"))
         picker.destroy()
         if not picked or not modkit.is_game_folder(picked):
             return 1
@@ -598,7 +677,7 @@ def main():
     modkit.unname_commentary(root)
     window = Manager(root)
     if package:
-        window.after(300, lambda: window.begin_install(package, name or "Mod"))
+        window.after(300, lambda: window.begin_install(package, name))
     window.mainloop()
     return 0
 

@@ -88,7 +88,6 @@
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
-#include <rex/runtime.h>
 
 namespace {
 
@@ -204,7 +203,7 @@ std::string Lower(std::string s) {
 }
 
 void Scan() {
-  std::string root = REXCVAR_GET(game_data_root);
+  std::string root = rex::cvar::Query<std::string>("game_data_root");
   if (root.empty()) {
     return;
   }

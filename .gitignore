@@ -1,0 +1,7 @@
+build/
+generated/
+Root/
+__pycache__/
+*.pyc
+openjam_online.ini
+*.db

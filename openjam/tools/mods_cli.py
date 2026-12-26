@@ -13,7 +13,6 @@ the PS3 packages are opened with the system's OpenSSL when pycryptodome is
 not installed.
 """
 
-import re
 import sys
 from pathlib import Path
 
@@ -57,17 +56,6 @@ def main(argv):
             print("There is nothing at %s" % package)
             return 1
         name = " ".join(rest[1:]) or None
-        if name is None and package.suffix.lower() == ".pkg":
-            # The name the manager suggests: the file's, without the part
-            # number and the underscores.
-            stem = package.stem
-            for cut in ("-Part_1", "-Part_2", "-Part_3"):
-                stem = stem.replace(cut, "")
-            name = stem.replace("_", " ").replace("-", " ").strip()
-            # "... Edition v6.0 by johnz1": the version and author are not
-            # part of the name a player picks from.
-            name = re.sub(r"\s+v\d[\d.]*(\s+by\s+.*)?$", "", name,
-                          flags=re.IGNORECASE) or name
         last = [-1]
 
         def progress(done, total):

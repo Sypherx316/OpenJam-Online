@@ -57,6 +57,7 @@
 #include <dbghelp.h>
 #endif
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstdlib>
@@ -64,6 +65,7 @@
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 
 #include <rex/logging.h>
 
@@ -227,6 +229,31 @@ constexpr uint64_t kFrameGoodForMs = 120;
 std::atomic<uint64_t> g_menu_seen{0};
 std::atomic<uint64_t> g_frame_seen{0};
 
+// Online Arena, before "Advance": blocks that do not run on the search screen or in the menu.
+constexpr Beat kArena[] = {
+    {436, 0xafb9d7259d709384ull},
+    {9, 0xbc89c7b17b793f24ull},
+    {44, 0x0448be93cf8423caull},
+    {96, 0x0b04825ee407891aull},
+    {25, 0x19cca13a5cbb4444ull},
+    {74, 0x7bb4b55feea007bcull},
+    {148, 0x224e26f6c6057a62ull},
+    {85, 0x397e43ad6b9d87feull},
+    {245, 0x33b693e76cab6263ull},
+    {104, 0x29cbb0c3b5d85448ull},
+    {427, 0xecb114d280975d8bull},
+    {19, 0xb8e378c6a8549033ull},
+    {98, 0xdfea25ec24d5685full},
+};
+// Online Arena already at "Start Search".
+constexpr Beat kArenaSearch[] = {
+    {418, 0x98eb8b7cd197c539ull},
+};
+constexpr uint64_t kArenaGoodForMs = 1600;
+
+std::atomic<uint64_t> g_arena_seen{0};
+std::atomic<uint64_t> g_search_seen{0};
+
 bool Match(const Beat* beats, size_t count, uint32_t code, uint32_t len,
            uint64_t* print, bool* hashed) {
   for (size_t i = 0; i < count; ++i) {
@@ -252,9 +279,94 @@ void Watch(uint32_t code, uint32_t len) {
             &print, &hashed)) {
     g_frame_seen.store(now, std::memory_order_relaxed);
   }
+  if (Match(kArena, sizeof(kArena) / sizeof(*kArena), code, len, &print, &hashed)) {
+    g_arena_seen.store(now, std::memory_order_relaxed);
+  }
+  if (Match(kArenaSearch, 1, code, len, &print, &hashed)) {
+    g_search_seen.store(now, std::memory_order_relaxed);
+  }
+}
+
+// NBAJAM_APT_PRESENCE=1: one line when a block starts being run and one when
+// it has not been run for 1.5 s. Small enough to leave on while walking the
+// menus, and it shows which blocks belong to which screen.
+void Presence(uint32_t code, uint32_t len) {
+  static const bool on = NbaEnvOn("NBAJAM_APT_PRESENCE");
+  if (!on) return;
+  struct Entry {
+    uint64_t last = 0;
+    uint32_t len = 0;
+    bool here = false;
+  };
+  static std::mutex lock;
+  static std::unordered_map<uint64_t, Entry> blocks;
+  static uint64_t swept = 0;
+  const uint64_t print = Fingerprint(code, len);
+  const uint64_t now = NbaNowMs();
+  std::lock_guard<std::mutex> guard(lock);
+  Entry& e = blocks[print];
+  if (!e.here) REXLOG_INFO("apt_on: {:016x} len {}", print, len);
+  e = {now, len, true};
+  if (now - swept < 250) return;
+  swept = now;
+  for (auto& [key, entry] : blocks) {
+    if (entry.here && now - entry.last > 1500) {
+      entry.here = false;
+      REXLOG_INFO("apt_off: {:016x} len {}", key, entry.len);
+    }
+  }
+}
+
+// A block the Options > Controls screen runs once, as it starts, and no other
+// screen runs.
+constexpr Beat kControlsScreen[] = {
+    {469, 0x6360c21ae578cb8full},
+};
+
+}  // namespace
+
+void NbaControlsScreenEntered();  // minimal/controls_help_013.cpp
+
+namespace {
+
+void WatchControls(uint32_t code, uint32_t len) {
+  uint64_t print = 0;
+  bool hashed = false;
+  if (Match(kControlsScreen, 1, code, len, &print, &hashed)) {
+    NbaControlsScreenEntered();
+  }
 }
 
 }  // namespace
+
+// 0: other screen; 1: Online Arena; 2: Online Arena ready to search.
+int NbaFrontEndArena() {
+  const uint64_t now = NbaNowMs();
+  const uint64_t search = g_search_seen.load(std::memory_order_relaxed);
+  if (search && now - search < kArenaGoodForMs) return 2;
+  const uint64_t arena = g_arena_seen.load(std::memory_order_relaxed);
+  return arena && now - arena < kArenaGoodForMs ? 1 : 0;
+}
+
+// NbaFrontEndArena() expires after 1.6 s because the Arena blocks only run when the screen
+// changes. For "still in Online Arena": Arena was seen and the main menu has not been seen since.
+bool NbaArenaStillThere() {
+  const uint64_t arena = (std::max)(g_arena_seen.load(std::memory_order_relaxed),
+                                    g_search_seen.load(std::memory_order_relaxed));
+  return arena != 0 && arena > g_menu_seen.load(std::memory_order_relaxed);
+}
+
+// Select Sides and the rooms come after the Arena without going through the menu,
+// which means the Arena was already left, until its blocks run again.
+namespace {
+std::atomic<uint64_t> g_session_at{0};
+}
+void NbaArenaSessionStarted() { g_session_at.store(NbaNowMs(), std::memory_order_relaxed); }
+bool NbaArenaScreenStill() {
+  const uint64_t arena = (std::max)(g_arena_seen.load(std::memory_order_relaxed),
+                                    g_search_seen.load(std::memory_order_relaxed));
+  return NbaArenaStillThere() && arena > g_session_at.load(std::memory_order_relaxed);
+}
 
 bool NbaFrontEndOnMainMenu() {
   const uint64_t menu = g_menu_seen.load(std::memory_order_relaxed);
@@ -267,6 +379,8 @@ bool NbaFrontEndOnMainMenu() {
 void NbaAptBlock(PPCRegister& r3, PPCRegister& r4, PPCRegister& r5,
                  PPCRegister& r6) {
   Watch(r4.u32, r6.u32 & 0x7FFFFFFF);
+  WatchControls(r4.u32, r6.u32 & 0x7FFFFFFF);
+  Presence(r4.u32, r6.u32 & 0x7FFFFFFF);
   if (!Enabled()) {
     return;
   }

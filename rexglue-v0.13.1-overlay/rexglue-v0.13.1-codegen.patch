@@ -1,0 +1,17 @@
+diff --git a/src/codegen/config.cpp b/src/codegen/config.cpp
+index cdadf5e5..515bd324 100644
+--- a/src/codegen/config.cpp
++++ b/src/codegen/config.cpp
+@@ -697,10 +697,10 @@ RecompilerConfig::ValidationResult RecompilerConfig::Validate() const {
+ 
+   for (const auto& [addr, hook] : mid_asm_hooks) {
+     if (std::ranges::contains(hook.registers, "r1")) {
+-      result.errors.push_back(std::format(
++      result.warnings.push_back(std::format(
+           "midasm hook '{}' at 0x{:08X} takes r1, which the hook call moves under the red zone",
+           hook.name, addr));
+-      result.valid = false;
++      // local: the port adds kRedZone back inside these hooks.
+     }
+   }
+ 

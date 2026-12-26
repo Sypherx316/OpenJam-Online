@@ -9,15 +9,11 @@
 struct ImFontAtlas;
 struct ImFont;
 
-namespace rex {
-namespace input {
-class InputSystem;
-}  // namespace input
-}  // namespace rex
+#include <memory>
 
 namespace rex {
 namespace ui {
-class ImGuiDrawer;
+class IDialog;
 }  // namespace ui
 }  // namespace rex
 
@@ -33,13 +29,9 @@ void NbaModPickerFonts(ImFontAtlas* atlas);
 ImFont* NbaDisplayFont();
 ImFont* NbaTextFont();
 
-// The runtime's input system: where the chooser reads the pad's effect on the
-// game from, so that the menu underneath holds still while the list is being
-// walked. Safe to call once the runtime is up.
-void NbaModPickerUseInput(rex::input::InputSystem* input);
-
-// Start drawing. Safe to call once the ImGui drawer exists.
-void NbaModPickerCreate(rex::ui::ImGuiDrawer* drawer);
+// The chooser as an overlay. While it is open it asks for exclusive input, so
+// the menu underneath holds still.
+std::unique_ptr<rex::ui::IDialog> NbaModPickerMake();
 
 // The pad, as the kernel filled it in, before the game has seen it. The left
 // trigger comes separately because it is a byte in the gamepad rather than

@@ -53,7 +53,7 @@ void NbaSaveLookupFullId(PPCRegister& r1, PPCRegister& r3, PPCRegister& r26,
   // The wrapper keeps the id at r1+80, big-endian like everything the game
   // stores.
   uint64_t stored = 0;
-  std::memcpy(&stored, reinterpret_cast<const void*>(base + r1.u32 + 80),
+  std::memcpy(&stored, reinterpret_cast<const void*>(base + (r1.u32 + rex::ppc::kRedZone) + 80),
               sizeof(stored));
   const uint64_t xuid = __builtin_bswap64(stored);
   if ((xuid >> 32) == 0) {

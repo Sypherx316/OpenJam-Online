@@ -42,8 +42,12 @@ DEFAULT_LANGUAGE = "eng_us"
 # The panel's message field, sized and placed for a paragraph in the middle of
 # an empty panel. A list wants the whole panel, from the top, ranged left.
 PANEL_FIELD = "txtStatusMessage"
+# TEXT_SIZE is the point size of the list: 16 as the game shipped it, 20 here so it can be read
+# from the couch. A line is 1.25 times the size, which sets the geometry of the boxes below.
+TEXT_SIZE = 20.0
+LINE = TEXT_SIZE * 1.25
 PANEL_BOX = {"width": 430.0, "height": 424.0, "x": 46.0, "y": 44.0,
-             "align": "left"}
+             "align": "left", "size": TEXT_SIZE}
 
 # A box around every row: orange around the mod that is loaded, blue around
 # the rest, as the design has it.
@@ -83,9 +87,9 @@ CARD_BORDER = 2.0
 # Geometry in the panel's own units, measured off the screen: a line of
 # 16-point text is 20 units, a row is three of them, the first starts at 76,
 # and the tile is two units wide by one and a bit tall.
-CARD_TOP = 76.0
-CARD_PITCH = 60.0
-CARD_HEIGHT = 54.0
+CARD_TOP = 44.0 + 2 * LINE - 8.0     # under the two header lines
+CARD_PITCH = 3 * LINE                # title, detail, blank
+CARD_HEIGHT = CARD_PITCH - 6.0
 CARD_X = 26.0
 CARD_WIDTH = 446.0
 ART_W, ART_H = 2.0, 1.63
@@ -110,28 +114,36 @@ def expendable(token):
     return token.startswith("OSDK_OL")
 
 
-FOOTNOTE = "Hold LT and press Y to change mods. F9 does it too."
+# Plain words: this field does not draw the game's inline [LT]/[Y] button tokens (tried; they print as
+# written). The pictures of the buttons are in the chooser's own plate, see src/mod_picker.cpp.
+FOOTNOTE = "Hold LT and press Y to change mods."
+ABOUT_BASE = "The game as EA shipped it"
+ABOUT_MOD = "Teams, players, courts and art"
+MAX_DETAIL = 40
+
+
+def about(m):
+    """What a row says under its name: a version and author if the mod gives them, else what a mod is."""
+    who = []
+    if m.get("version"):
+        who.append("v%s" % m["version"])
+    if m.get("author"):
+        who.append("by %s" % m["author"])
+    text = " ".join(who) if who else ABOUT_MOD
+    return text if len(text) <= MAX_DETAIL else text[:MAX_DETAIL - 1] + "."
 
 
 def panel_text(mods, active):
     """The list the panel shows: the base game, then every mod installed."""
-    rows = [("BASE GAME", "NBA JAM: On Fire Edition, as shipped", active is None)]
+    rows = [("BASE GAME", ABOUT_BASE, active is None)]
     for m in mods:
-        detail = []
-        if m.get("version"):
-            detail.append("v%s" % m["version"])
-        if m.get("author"):
-            detail.append("by %s" % m["author"])
-        if m.get("files"):
-            detail.append("%s files" % m["files"])
-        rows.append((str(m.get("name") or m.get("id") or "?").upper(),
-                     " - ".join(detail), m.get("id") == active))
+        rows.append((str(m.get("name") or m.get("id") or "?").upper(), about(m),
+                     m.get("id") == active))
 
     out = ["MODS", ""]
     for title, detail, on in rows:
         out.append(title + ("        ACTIVE" if on else ""))
-        if detail:
-            out.append(detail)
+        out.append(detail)
         out.append("")
     out.append(FOOTNOTE)
     return "\n".join(out)

@@ -47,14 +47,20 @@
 #include <windows.h>
 #include <shellapi.h>
 #else
+#include <dirent.h>
+#include <fcntl.h>
 #include <unistd.h>
+
+#include <cstdlib>
 #endif
 
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <mutex>
+#include <system_error>
 
 #include <rex/logging.h>
 
@@ -265,6 +271,16 @@ void Relaunch(const NbaMod& next) {
     REXLOG_WARN("mod swap: could not change to {}", next.path);
   }
   const std::string exe = NbaExePath().string();
+  // exec keeps every open descriptor. The online sockets would stay bound with
+  // nobody reading them, and the new game could not take the game port (3659),
+  // so it never connected to the other player. Close them all on exec.
+  if (DIR* fds = opendir("/proc/self/fd")) {
+    while (const dirent* entry = readdir(fds)) {
+      const int fd = std::atoi(entry->d_name);
+      if (fd > 2) fcntl(fd, F_SETFD, FD_CLOEXEC);
+    }
+    closedir(fds);
+  }
   execv(exe.c_str(), argv.data());
   REXLOG_ERROR("mod swap: could not relaunch ({})", errno);
   std::lock_guard<std::mutex> guard(g_lock);
@@ -286,6 +302,15 @@ bool NbaModList(std::vector<NbaMod>* mods, size_t* active) {
   }
   for (size_t i = 0; i < mods->size(); ++i) {
     if ((*mods)[i].id == id) *active = i;
+  }
+  // Every root carries its own copy of the list and they all say the same, so
+  // the root being played decides; the `active` line is only the fallback.
+  std::error_code error;
+  for (size_t i = 0; i < mods->size(); ++i) {
+    if (std::filesystem::equivalent(NbaPathFromUtf8((*mods)[i].path),
+                                    NbaPathFromUtf8(root), error)) {
+      *active = i;
+    }
   }
   return true;
 }

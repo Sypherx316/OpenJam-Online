@@ -17,3 +17,6 @@ void NbaAptBlock(PPCRegister& r3, PPCRegister& r4, PPCRegister& r5,
 // chooser belongs on. Cheap: a comparison against a timestamp the script hook
 // keeps up to date. See apt_trace.cpp for how it knows.
 bool NbaFrontEndOnMainMenu();
+void NbaArenaSessionStarted();
+bool NbaArenaScreenStill();
+bool NbaArenaStillThere();

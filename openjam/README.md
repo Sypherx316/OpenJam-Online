@@ -1,3 +1,7 @@
+> [!NOTE]
+> This is GTTeancum's original OpenJam 1.2.1 README, kept for reference. For OpenJam Online,
+> see the [main README](../README.md).
+
 # OpenJam
 
 > [!IMPORTANT]
@@ -10,7 +14,7 @@ for x86-64.
 
 **It runs and it plays.**
 
-![In-game: Heat vs Mavericks](screenshots/ingame_heat_vs_mavs.png)
+![In-game: Heat vs Mavericks](https://raw.githubusercontent.com/GTTeancum/OpenJam/main/screenshots/ingame_heat_vs_mavs.png)
 
 ## Playing it
 
@@ -25,7 +29,7 @@ then on it is the one window you need: install a mod, choose which one loads,
 play. See [RELEASE.md](RELEASE.md) for what is in the download and what it
 does.
 
-![The mod manager](screenshots/mod_manager.png)
+![The mod manager](https://raw.githubusercontent.com/GTTeancum/OpenJam/main/screenshots/mod_manager.png)
 
 ### Mods
 
@@ -35,7 +39,7 @@ artwork into the format this build reads, and gives it a game folder and a
 save file of its own. Installed mods are listed on the game's own main menu,
 in the panel where JAMnet used to be:
 
-![The mod list on the main menu](screenshots/menu_mod_list.png)
+![The mod list on the main menu](https://raw.githubusercontent.com/GTTeancum/OpenJam/main/screenshots/menu_mod_list.png)
 
 Hold the left trigger and press Y there and the panel wakes up: the orange box
 becomes a cursor, A loads what it is on, and the game comes back up in that
@@ -48,11 +52,11 @@ keeps control until it closes. Disconnecting it closes the chooser, and a
 reconnected controller works without restarting. F9 opens it from the keyboard;
 arrow keys, Enter and Escape select, load and close.
 
-![Choosing a mod](screenshots/menu_mod_chooser.png)
+![Choosing a mod](https://raw.githubusercontent.com/GTTeancum/OpenJam/main/screenshots/menu_mod_chooser.png)
 
 johnz1's 1990s edition, in play:
 
-![NBA JAM 1990s On Fire Edition](screenshots/mod_1990s_in_play.png)
+![NBA JAM 1990s On Fire Edition](https://raw.githubusercontent.com/GTTeancum/OpenJam/main/screenshots/mod_1990s_in_play.png)
 
 ### Video settings
 

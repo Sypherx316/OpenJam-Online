@@ -3,7 +3,7 @@
 # Regenerate register probes with tools/probe_sites.py <function names>; that
 # tool rewrites this whole file, so keep hand-written entries below in mind
 # before running it.
-template_dir = "templates"
+# template_dir = "templates"
 
 # VP6 video decoder. sub_824E5FD8 writes one reconstructed 8x8 block:
 #   sub_824E5FD8(r3 = destination, r4 = residuals, r5 = plane stride)
@@ -137,6 +137,27 @@ name = "NbaVideoTabRowCount"
 registers = ["r3", "r4"]
 return_on_true = true
 
+
+# Online (src/online_hooks.cpp). EA no longer publishes rosters or extra data:
+# answer "up to date". The third one leaves direct mode between players
+# (OPENJAM_DIRECT=1); without the variable it does nothing and the relay is used.
+[[midasm_hook]]
+address = 0x8265A700
+name = "NbaOnlineRosterOk"
+registers = ["r3"]
+return_on_true = true
+
+[[midasm_hook]]
+address = 0x8265A758
+name = "NbaOnlineCustomDataOk"
+registers = ["r3"]
+return_on_true = true
+
+[[midasm_hook]]
+address = 0x82823F28
+name = "NbaOnlineDirect"
+registers = ["r24"]
+after_instruction = true
 
 # Bounce_SKU.RequestGameExit: marks a deliberate exit from the game UI.
 # It is not enough to intercept XamLoaderLaunchTitle: the game passes the

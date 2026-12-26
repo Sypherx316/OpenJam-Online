@@ -9,8 +9,11 @@ export TMPDIR="$repo/.local/linux/tmp"
 package=libc6_2.39-0ubuntu8.12_amd64.deb
 archive="$repo/.local/downloads/$package"
 if [ ! -f "$archive" ]; then
+    # The archive drops superseded versions; Launchpad keeps every one of them.
     curl --fail --location --output "$archive" \
-        "https://archive.ubuntu.com/ubuntu/pool/main/g/glibc/$package"
+        "https://archive.ubuntu.com/ubuntu/pool/main/g/glibc/$package" ||
+    curl --fail --location --output "$archive" \
+        "https://launchpad.net/ubuntu/+archive/primary/+files/$package"
 fi
 printf '%s  %s\n' d821b41fc59cb4978ecd53bc83e5c964ac15d305c8d2ac4c8a35aebe55010fb9 "$archive" | sha256sum -c -
 # Extract exactly one regular file; do not install the package or follow any

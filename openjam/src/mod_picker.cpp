@@ -88,6 +88,7 @@
 #include "apt_trace.h"
 #include "host.h"
 #include "host_pad.h"
+#include "lang.h"
 #include "mod_swap.h"
 
 #include <imgui.h>
@@ -104,10 +105,8 @@
 #include <vector>
 
 #include <rex/cvar.h>
-#include <rex/input/input_system.h>
 #include <rex/logging.h>
-#include <rex/ui/imgui_dialog.h>
-#include <rex/ui/imgui_drawer.h>
+#include <rex/ui/ui_system.h>
 
 
 namespace {
@@ -240,10 +239,6 @@ void Settle(ImFontAtlas* atlas, Picture& p) {
   p.at_x = int(r.x);
   p.at_y = int(r.y);
 }
-
-// The runtime's input system, so the game can be made deaf while the chooser
-// has the pad.
-rex::input::InputSystem* g_input = nullptr;
 
 // Whether the controller is being read here rather than through the game. It
 // is, whenever SDL can see one.
@@ -378,14 +373,21 @@ float DPad(ImDrawList* dl, float x, float mid, float r) {
   return r * 2.0f;
 }
 
-class Picker : public rex::ui::ImGuiDialog {
+class Picker : public rex::ui::DialogBase {
  public:
-  explicit Picker(rex::ui::ImGuiDrawer* drawer)
-      : ImGuiDialog(drawer),
-        pads_(NbaPathFromUtf8(rex::cvar::Query<std::string>("hid_mappings_file"))) {}
+  Picker() : pads_(NbaPathFromUtf8(rex::cvar::Query<std::string>("hid_mappings_file"))) {}
+
+  bool WantsExclusiveInput() const override {
+    return g_open.load(std::memory_order_relaxed);
+  }
+
+  bool Draw(ImGuiIO& io) override {
+    Paint(io);
+    return true;  // never closes
+  }
 
  protected:
-  void OnDraw(ImGuiIO& io) override {
+  void Paint(ImGuiIO& io) {
     Warm(io);
     // Off the main menu there is nothing to draw and nothing to be in the
     // middle of: whatever was going on stops being true the moment the screen
@@ -407,6 +409,7 @@ class Picker : public rex::ui::ImGuiDialog {
       running = g_running;
       chosen = g_chosen;
     }
+    if (mods.empty()) return;  // nothing installed: leave the menu alone
 
     // No ImGui window: this is drawn straight onto the frame, in the panel's
     // own place, so that it reads as the panel rather than as something on
@@ -431,9 +434,9 @@ class Picker : public rex::ui::ImGuiDialog {
     // The header says which of the two states this is in.
     dl->AddText(Display(), kHeadSize * s,
                 fit.at(kPanelX + kHeadX, kPanelY + kHeadY),
-                live ? kOrange : kName, live ? "SELECT A MOD" : "MODS");
+                live ? kOrange : kName, live ? Tr("SELECT A MOD", "ELIGE UN MOD") : "MODS");
     char count[48];
-    std::snprintf(count, sizeof(count), "%d GAMES", int(mods.size()));
+    std::snprintf(count, sizeof(count), Tr("%d GAMES", "%d JUEGOS"), int(mods.size()));
     const float cw = Wide(Display(), kLineSize * s, count);
     ImVec2 cat = fit.at(kPanelX + kCardX + kCardW, kPanelY + kHeadY + 6.0f);
     cat.x -= cw;
@@ -453,7 +456,7 @@ class Picker : public rex::ui::ImGuiDialog {
     if (mods.empty()) {
       dl->AddText(Text(), kRowSize * s,
                   fit.at(kPanelX + kCardX, kPanelY + kCardTop), kQuiet,
-                  "Nothing installed.");
+                  Tr("Nothing installed.", "Nada instalado."));
     }
     for (int i = first; i < last; ++i) {
       const float top = kCardTop + float(i - first) * kCardPitch;
@@ -472,11 +475,11 @@ class Picker : public rex::ui::ImGuiDialog {
                          kPanelY + top + (kCardH - kRowSize) * 0.5f - 1.0f),
                   kName, name.c_str());
       if (is_running) {
-        const float w = Wide(Display(), kTagSize * s, "ACTIVE");
+        const float w = Wide(Display(), kTagSize * s, Tr("ACTIVE", "ACTIVO"));
         ImVec2 at = fit.at(kPanelX + kCardX + kCardW - 16.0f,
                            kPanelY + top + (kCardH - kTagSize) * 0.5f);
         at.x -= w;
-        dl->AddText(Display(), kTagSize * s, at, kOrange, "ACTIVE");
+        dl->AddText(Display(), kTagSize * s, at, kOrange, Tr("ACTIVE", "ACTIVO"));
       }
     }
     // A mark when the list runs past the panel in either direction.
@@ -501,27 +504,28 @@ class Picker : public rex::ui::ImGuiDialog {
       if (!m.version.empty()) who = "Version " + m.version;
       if (!m.author.empty()) {
         if (!who.empty()) who += " ";
-        who += "by " + m.author;
+        who += Tr("by ", "por ") + m.author;
       }
-      if (who.empty()) who = "The game as EA shipped it.";
+      if (who.empty()) who = Tr("The game as EA shipped it.", "El juego tal como lo publico EA.");
       dl->AddText(Text(), kLineSize * s,
                   fit.at(kPanelX + kCardX, kPanelY + kAboutY + 30.0f), kQuiet,
                   who.c_str());
 
       std::string what = m.files.empty()
-                             ? std::string("Nothing changed: teams and "
-                                           "players as they shipped.")
-                             : m.files + " files changed: teams, players, "
-                                         "courts and art.";
+                             ? std::string(Tr("Nothing changed: teams and players as they shipped.",
+                                              "Sin cambios: equipos y jugadores originales."))
+                             : m.files + Tr(" files changed: teams, players, courts and art.",
+                                            " archivos cambiados: equipos, jugadores, canchas y arte.");
       dl->AddText(Text(), kLineSize * s,
                   fit.at(kPanelX + kCardX, kPanelY + kAboutY + 52.0f), kQuiet,
                   what.c_str());
       dl->AddText(Text(), kLineSize * s,
                   fit.at(kPanelX + kCardX, kPanelY + kAboutY + 74.0f), kQuiet,
                   (size_t(about) == running)
-                      ? "Playing now. Its saves, records and unlocks are its "
-                        "own."
-                      : "Keeps its own saves, records and unlocks.");
+                      ? Tr("Playing now. Its saves, records and unlocks are its own.",
+                           "En uso. Tiene sus propias partidas y records.")
+                      : Tr("Keeps its own saves, records and unlocks.",
+                           "Guarda sus propias partidas y records."));
     }
 
     // Along the bottom: how to wake it up, or what it can do now that it is
@@ -539,7 +543,7 @@ class Picker : public rex::ui::ImGuiDialog {
       x += took + 9.0f * s;
       dl->AddText(Display(), kFootSize * s,
                   ImVec2(x, mid - kFootSize * s * 0.60f), kQuiet,
-                  "together to change mods");
+                  Tr("together to change mods", "juntos para cambiar de mod"));
       return;
     }
     const struct {
@@ -548,9 +552,9 @@ class Picker : public rex::ui::ImGuiDialog {
       ImU32 face;
       const char* label;
     } keys[] = {
-        {&g_pic_pad, nullptr, 0, "Choose"},
-        {&g_pic_a, "A", kFaceA, "Load"},
-        {&g_pic_b, "B", kFaceB, "Close"},
+        {&g_pic_pad, nullptr, 0, Tr("Choose", "Elegir")},
+        {&g_pic_a, "A", kFaceA, Tr("Load", "Cargar")},
+        {&g_pic_b, "B", kFaceB, Tr("Close", "Cerrar")},
     };
     for (const auto& k : keys) {
       const float r = kFootSize * 0.72f * s;
@@ -745,28 +749,11 @@ void NbaModPickerFonts(ImFontAtlas* atlas) {
   }
 }
 
-void NbaModPickerUseInput(rex::input::InputSystem* input) {
-  g_input = input;
-  if (!g_input) return;
-  // While the chooser has the pad, every driver reports an untouched one to
-  // the game. This is the runtime's own mechanism for its overlays; taking it
-  // over means the menu underneath does not move while the list is being
-  // walked.
-  g_input->SetActiveCallback([] {
-    return !g_open.load(std::memory_order_relaxed);
-  });
-}
-
 ImFont* NbaDisplayFont() { return Display(); }
 
 ImFont* NbaTextFont() { return Text(); }
 
-void NbaModPickerCreate(rex::ui::ImGuiDrawer* drawer) {
-  if (!drawer) return;
-  // A dialog adds itself to the drawer and is owned by it from then on; this
-  // one is never closed, so it lives as long as the drawer does.
-  new Picker(drawer);
-}
+std::unique_ptr<rex::ui::IDialog> NbaModPickerMake() { return std::make_unique<Picker>(); }
 
 bool NbaModPickerPad(uint16_t buttons, uint8_t left_trigger) {
   // Two things can offer a pad: the frame loop, with the controller read

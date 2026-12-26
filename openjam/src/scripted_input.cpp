@@ -224,7 +224,7 @@ void NbaScriptedInput(PPCRegister& r1, PPCRegister& r26, PPCRegister& r3) {
     static uint32_t which = 0xFFFFFFFF;
     const bool present = r3.u32 == 0;
     uint8_t* st =
-        reinterpret_cast<uint8_t*>(NbaGuestBase() + r1.u32 + kStateOffset);
+        reinterpret_cast<uint8_t*>(NbaGuestBase() + (r1.u32 + rex::ppc::kRedZone) + kStateOffset);
     Witness(r26.u32, r3.u32, present ? st : nullptr);
     if (present && which == 0xFFFFFFFF) {
       which = r26.u32;
@@ -240,9 +240,9 @@ void NbaScriptedInput(PPCRegister& r1, PPCRegister& r26, PPCRegister& r3) {
   static int traced = 0;
   if (traced < 6) {
     ++traced;
-    const uint8_t* q = reinterpret_cast<const uint8_t*>(NbaGuestBase() + r1.u32 + kButtonsOffset);
+    const uint8_t* q = reinterpret_cast<const uint8_t*>(NbaGuestBase() + (r1.u32 + rex::ppc::kRedZone) + kButtonsOffset);
     REXLOG_INFO("input script: poll pad {} status 0x{:X} r1 0x{:08X} buttons 0x{:04X}",
-                r26.u32, r3.u32, r1.u32, (uint16_t(q[0]) << 8) | q[1]);
+                r26.u32, r3.u32, (r1.u32 + rex::ppc::kRedZone), (uint16_t(q[0]) << 8) | q[1]);
   }
   if (r26.u32 != 0) {
     return;   // pad 0 only; the others stay disconnected
@@ -292,7 +292,7 @@ void NbaScriptedInput(PPCRegister& r1, PPCRegister& r26, PPCRegister& r3) {
     ++packet;
   }
 
-  uint8_t* st = reinterpret_cast<uint8_t*>(NbaGuestBase() + r1.u32 + kStateOffset);
+  uint8_t* st = reinterpret_cast<uint8_t*>(NbaGuestBase() + (r1.u32 + rex::ppc::kRedZone) + kStateOffset);
   st[0] = uint8_t(packet >> 24);
   st[1] = uint8_t(packet >> 16);
   st[2] = uint8_t(packet >> 8);
@@ -313,7 +313,7 @@ void NbaScriptedInput(PPCRegister& r1, PPCRegister& r26, PPCRegister& r3) {
   // second read; the triggers come from the first, at r1+96. Without this a
   // scripted LT or RT - the Settings screen's tab change, for one - never
   // reaches the game.
-  uint8_t* first = reinterpret_cast<uint8_t*>(NbaGuestBase() + r1.u32 + 96);
+  uint8_t* first = reinterpret_cast<uint8_t*>(NbaGuestBase() + (r1.u32 + rex::ppc::kRedZone) + 96);
   first[6] = (std::max)(first[6], st[6]);
   first[7] = (std::max)(first[7], st[7]);
 

@@ -527,7 +527,7 @@ The EA Sports intro (`data/common/fmv/EASbrand_eng_HD_W.vp6` - EA's `MVhd`
 container, VP6 video at 1280x720, 109 frames, ADPCM audio) played with heavy
 green corruption in macroblock-aligned bands.
 
-![Intro before and after](screenshots/intro_vp6_before_after.png)
+![Intro before and after](https://raw.githubusercontent.com/GTTeancum/OpenJam/main/screenshots/intro_vp6_before_after.png)
 
 **Root cause: `vpkuwus` is mistranslated when its destination register is also
 one of its sources.** ReXGlue v0.10.0 builds it as eight separate assignments

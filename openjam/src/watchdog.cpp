@@ -55,6 +55,7 @@
 #include <rex/ui/imgui_drawer.h>
 
 #include "host_pad.h"
+#include "lang.h"
 #include "host.h"
 #include "mod_picker.h"
 #include "mod_swap.h"
@@ -300,23 +301,30 @@ class WayOut : public rex::ui::ImGuiDialog {
 
     const bool died = g_fell_over.load(std::memory_order_relaxed);
     dl->AddText(NbaDisplayFont(), big, ImVec2(tl.x + pad, y), kOrange,
-                died ? "THE GAME HAS FALLEN OVER" : "THE GAME HAS STOPPED");
+                died ? Tr("THE GAME HAS FALLEN OVER", "EL JUEGO SE HA CAIDO")
+                     : Tr("THE GAME HAS STOPPED", "EL JUEGO SE HA DETENIDO"));
     y += big * 1.5f;
 
     ImFont* f = NbaTextFont();
     const char* stopped[] = {
-        "It is not answering any more. This is usually a mod that is",
-        "missing a player, a court or a piece of art the game wanted.",
+        Tr("It is not answering any more. This is usually a mod that is",
+           "Ha dejado de responder. Suele pasar cuando a un mod le falta"),
+        Tr("missing a player, a court or a piece of art the game wanted.",
+           "un jugador, una cancha o un dibujo que el juego necesita."),
         "",
-        "Starting again puts you back at the main menu. Nothing that",
-        "was saved is lost.",
+        Tr("Starting again puts you back at the main menu. Nothing that",
+           "Al reiniciar vuelves al menu principal. No se pierde nada"),
+        Tr("was saved is lost.", "de lo que estaba guardado."),
     };
     const char* fell[] = {
-        "It hit something it could not carry on from. What happened",
-        "has been written down in the logs folder beside the game.",
+        Tr("It hit something it could not carry on from. What happened",
+           "Ha ocurrido un fallo del que no pudo recuperarse. Lo que"),
+        Tr("has been written down in the logs folder beside the game.",
+           "paso quedo anotado en la carpeta logs, junto al juego."),
         "",
-        "Starting again puts you back at the main menu. Nothing that",
-        "was saved is lost.",
+        Tr("Starting again puts you back at the main menu. Nothing that",
+           "Al reiniciar vuelves al menu principal. No se pierde nada"),
+        Tr("was saved is lost.", "de lo que estaba guardado."),
     };
     const char* const* lines = died ? fell : stopped;
     const int line_count = died ? int(sizeof(fell) / sizeof(fell[0]))
@@ -329,8 +337,9 @@ class WayOut : public rex::ui::ImGuiDialog {
     char foot[128];
     const int left = int(kGraceSeconds - (ImGui::GetTime() - since_)) + 1;
     std::snprintf(foot, sizeof(foot),
-                  "Starting again in %d...      A to do it now      "
-                  "B to keep waiting", left > 0 ? left : 0);
+                  Tr("Starting again in %d...      A to do it now      B to keep waiting",
+                     "Reiniciando en %d...      A: ahora      B: seguir esperando"),
+                  left > 0 ? left : 0);
     dl->AddText(f, mid, ImVec2(tl.x + pad, y), kQuiet, foot);
 
     const Press p = JustPressed(pads_, was_);

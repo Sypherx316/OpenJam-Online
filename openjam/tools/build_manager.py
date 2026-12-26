@@ -3,7 +3,8 @@
 
     python tools/build_manager.py
 
-Leaves `NBA JAM Mod Manager.exe` in the staged game folder, where it sits
+Leaves `NBA JAM Mod Manager Online.exe` (no `.exe` on Linux; run it on Linux to
+build that one) in the staged game folder, where it sits
 beside the game and manages the mods around it. `tools/dlc.py stage` copies
 it in as well, so a rebuild of the game folder keeps it.
 
@@ -23,7 +24,7 @@ PORT = HERE.parent
 GAME_ROOT = PORT / "Root"
 STAGE = PORT / "out" / "stage"
 LOGO_AST = "data/xenon/fe/bounce/parts/jamlogosmall.ast"
-NAME = "NBA JAM Mod Manager"
+NAME = "NBA JAM Mod Manager Online"
 
 
 def make_icon(out):
@@ -87,6 +88,9 @@ def main():
             "--hidden-import", "commentary",
             "--paths", str(HERE),
             str(HERE / "modmanager.py")]
+    if os.name != "nt":
+        # Pillow's bridge to Tk, which PyInstaller does not find by itself here.
+        argv[-1:-1] = ["--hidden-import", "PIL._tkinter_finder"]
     if icon:
         argv[argv.index("--windowed") + 1:argv.index("--windowed") + 1] = [
             "--icon", str(icon)]
@@ -95,7 +99,7 @@ def main():
     if result.returncode:
         return result.returncode
 
-    exe = build / "dist" / (NAME + ".exe")
+    exe = build / "dist" / (NAME + (".exe" if os.name == "nt" else ""))
     if not exe.is_file():
         print("no executable came out of that")
         return 1

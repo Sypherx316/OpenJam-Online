@@ -34,6 +34,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ast_repack
+from uilang import tr
 import commentary
 import frontend
 import roster_update
@@ -49,8 +50,9 @@ HERE = Path(__file__).resolve().parent
 # Things in the game folder that are not the game: they must not be copied
 # into a mod's root, or each mod would carry a copy of every other one.
 NOT_THE_GAME = {"mods", "saves", "logs", "ui", "metadata", "mods.list",
-                "saves.path", "crash_stack.txt", "hooks.txt", frontend.ORIGINALS}
-NOT_THE_GAME_SUFFIX = (".exe", ".dll", ".log", ".pdb")
+                "saves.path", "crash_stack.txt", "hooks.txt", "Installation Files",
+                frontend.ORIGINALS}
+NOT_THE_GAME_SUFFIX = (".exe", ".dll", ".log", ".pdb", ".pkg")
 
 # PS3-only files, the archive that is platform code rather than data, and all
 # of the audio, which is in the PS3's sound format and would leave the
@@ -103,6 +105,19 @@ def find_container(folder):
     return best
 
 
+def game_env(game):
+    """Environment for starting the game: on Linux its libraries sit beside it."""
+    if os.name == "nt":
+        return None
+    env = dict(os.environ)
+    # A packaged manager points LD_LIBRARY_PATH at its own files; undo that.
+    before = env.pop("LD_LIBRARY_PATH_ORIG", None)
+    if before is None and not getattr(sys, "frozen", False):
+        before = env.get("LD_LIBRARY_PATH")
+    env["LD_LIBRARY_PATH"] = str(Path(game).resolve()) + (":" + before if before else "")
+    return env
+
+
 def unpack_container(game_exe, container, into, say=print, progress=None):
     """Get the game out of an Xbox Live download. Returns True when it worked.
 
@@ -113,17 +128,17 @@ def unpack_container(game_exe, container, into, say=print, progress=None):
     note = Path(into) / "unpacking.txt"
     if note.exists():
         note.unlink()
-    say("Unpacking your copy of the game. This takes a minute.")
+    say(tr("Unpacking your copy of the game. This takes a minute.", "Desempaquetando tu copia del juego. Tarda un momento."))
     proc = subprocess.Popen(
         [str(game_exe), "--unpack", str(container), "--into", str(into)],
-        creationflags=NO_WINDOW)
+        env=game_env(Path(game_exe).parent), creationflags=NO_WINDOW)
     while proc.poll() is None:
         time.sleep(0.25)
         try:
             done, total, name = note.read_text(encoding="utf-8").split(" ", 2)
             if progress:
                 progress(int(done), int(total))
-            say("Unpacking " + name.strip())
+            say(tr("Unpacking ", "Desempaquetando ") + name.strip())
         except Exception:                            # noqa: BLE001
             pass
     if note.exists():
@@ -131,8 +146,50 @@ def unpack_container(game_exe, container, into, say=print, progress=None):
     if proc.returncode != 0 or not is_game_folder(into):
         return False
     prepare_base_game(into, say)
-    say("Unpacked.")
+    say(tr("Unpacked.", "Desempaquetado."))
     return True
+
+
+def is_download(path):
+    """The Xbox Live download itself: an installer file, not part of the game."""
+    name = path.name
+    return (path.is_file() and not path.suffix and len(name) >= 16
+            and all(c in "0123456789abcdefABCDEF" for c in name)
+            and path.stat().st_size >= 40 * 1024 * 1024)
+
+
+def package_parts(pkg):
+    """A downloaded package and the other parts that sit beside it."""
+    pkg = Path(pkg)
+    if not (pkg.is_file() and pkg.suffix.lower() == ".pkg"):
+        return []
+    m = re.match(r"(.*)-Part_\d+\.pkg$", pkg.name, re.IGNORECASE)
+    if not m:
+        return [pkg]
+    return sorted(pkg.parent.glob(glob.escape(m.group(1)) + "-Part_*.pkg")) or [pkg]
+
+
+def discard(paths):
+    """Send files to the Recycle Bin (delete them where there is none)."""
+    paths = [Path(p).resolve() for p in paths]
+    if os.name != "nt":
+        for path in paths:
+            path.unlink()
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    class FileOp(ctypes.Structure):
+        _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", ctypes.c_void_p),
+                    ("pTo", ctypes.c_void_p), ("fFlags", wintypes.WORD), ("fAborted", wintypes.BOOL),
+                    ("mappings", ctypes.c_void_p), ("title", ctypes.c_wchar_p)]
+
+    names = ctypes.create_unicode_buffer("\0".join(map(str, paths)) + "\0")
+    # delete, to the bin, no second question; still warn if it would be gone for good
+    op = FileOp(None, 3, ctypes.cast(names, ctypes.c_void_p), None, 0x40 | 0x10 | 0x4 | 0x4000, False, None, None)
+    code = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
+    if code or op.fAborted:
+        raise OSError(tr("could not delete (code %s)", "no se pudo borrar (código %s)") % code)
 
 
 def is_game_folder(path):
@@ -152,7 +209,7 @@ def base_game_files(game):
     game = Path(game)
     rewritten = set(frontend.asset_paths())
     for child in sorted(game.iterdir()):
-        if child.name in NOT_THE_GAME:
+        if child.name in NOT_THE_GAME or is_download(child):
             continue
         if child.is_file():
             if child.suffix.lower() in NOT_THE_GAME_SUFFIX:
@@ -202,7 +259,7 @@ def unpack_here(pkg, into, say):
         if siblings:
             parts = siblings
     for part in parts:
-        say("Opening %s" % part.name)
+        say(tr("Opening %s", "Abriendo %s") % part.name)
         ps3_pkg_extract.extract(str(part), str(into))
     usrdir = Path(into) / "USRDIR"
     return usrdir if usrdir.is_dir() else Path(into)
@@ -323,7 +380,67 @@ def stage_ui(game, say=lambda _s: None):
     except Exception as exc:                     # noqa: BLE001
         # Nothing depends on these: without them the game draws its own
         # screens in the runtime's face, and this window in the system's.
-        say("  could not unpack the game's typefaces: %s" % exc)
+        say(tr("  could not unpack the game's typefaces: %s", "  no se pudieron extraer las letras del juego: %s") % exc)
+
+
+def brand_server(root):
+    """The game's notices name EA's servers, which are gone: name ours instead.
+
+    Rewritten in place, never longer than the original text. Safe to repeat.
+    """
+    path = Path(root) / "data" / "xenon" / "loc" / "eng_us.db"
+    if not path.is_file():
+        return 0
+    import locdb
+    db = locdb.LocDb(str(path))
+    theirs = re.compile(r"EA (?:Sports )?[Ss]ervers?")
+    changed = 0
+    for token, text in list(db.strings.items()):
+        if not theirs.search(text):
+            continue
+        new = theirs.sub("OpenJam Server", text).replace("Server are", "Server is")
+        short = new.replace(" at this time", "").replace(" at the current moment", "")
+        for candidate in (new, short, short.split(". ")[0].rstrip(".") + ".",
+                          theirs.sub("OpenJam", text), "OpenJam Server unavailable."):
+            try:
+                db.rewrite(token, candidate)
+            except (ValueError, KeyError):
+                continue
+            changed += 1
+            break
+    if changed:
+        db.save(str(path))
+    return changed
+
+
+def restore_online(game, root):
+    """Mods made for PS3 blank "Online Arena" and warn against going online.
+
+    Online works here, so those few strings get the base game's text back.
+    """
+    mine = Path(root) / "data" / "xenon" / "loc" / "eng_us.db"
+    base = Path(game) / "data" / "xenon" / "loc" / "eng_us.db"
+    if Path(root).resolve() == Path(game).resolve() or not (mine.is_file() and base.is_file()):
+        return 0
+    import locdb
+    db, stock = locdb.LocDb(str(mine)), locdb.LocDb(str(base)).strings
+    changed = 0
+    for token, text in list(db.strings.items()):
+        blanked = token == "TXT_ONLINE_ARENA" and not text.strip(" -")
+        if not blanked and "does not support online" not in text:
+            continue
+        new = ("You need to be signed in to play online." if token == "OSDK_SIGNIN_REQUIRED"
+               else stock.get(token))
+        if not new:
+            continue
+        try:
+            db.set(token, new, expendable=frontend.expendable)
+        except (ValueError, KeyError):
+            continue
+        changed += 1
+    if changed:
+        db.save(str(mine))
+    return changed
 
 
 def prepare_base_game(game, say=lambda _s: None, *, refresh_art=True):
@@ -334,12 +451,12 @@ def prepare_base_game(game, say=lambda _s: None, *, refresh_art=True):
         ready = frontend.is_ready(game)
         if refresh_art or not ready:
             stage_ui(game, say)
-        if ready:
-            return
-        mods = [m for m in installed(game) if m["id"] != BASE]
-        frontend.apply(game, mods)
+        if not ready:
+            mods = [m for m in installed(game) if m["id"] != BASE]
+            frontend.apply(game, mods)
+        brand_server(game)
     except (SystemExit, Exception) as exc:
-        say("  could not prepare the PC main menu: %s" % exc)
+        say(tr("  could not prepare the PC main menu: %s", "  no se pudo preparar el menú de PC: %s") % exc)
 
 
 def refresh_lists(game):
@@ -363,10 +480,12 @@ def refresh_menus(game, say=lambda _s: None):
         try:
             frontend.apply(m["path"], listed,
                            None if m["id"] == BASE else m["id"])
+            brand_server(m["path"])
+            restore_online(game, m["path"])
         except SystemExit as exc:            # not a game root; leave it
-            say("  skipped %s (%s)" % (m["id"], exc))
+            say(tr("  skipped %s (%s)", "  se omitió %s (%s)") % (m["id"], exc))
         except Exception as exc:
-            say("  could not redraw %s: %s" % (m["id"], exc))
+            say(tr("  could not redraw %s: %s", "  no se pudo actualizar %s: %s") % (m["id"], exc))
 
 
 def _stage_ps3_alias(root):
@@ -394,14 +513,46 @@ def _stage_ps3_alias(root):
         link_or_copy(path, target)
 
 
+def short_name(text):
+    """The name a player picks from, out of a package's file name or an older
+    long name: no part number, no version or author, no "NBA JAM" in front.
+    "NBA_JAM_1990s_On_Fire_Edition_v1.1_by_johnz1-Part_2.pkg" becomes
+    "1990s On Fire Edition"."""
+    name = re.sub(r"\.pkg$", "", str(text).strip(), flags=re.IGNORECASE)
+    name = re.sub(r"[_\-\s]+part[_\-\s]*\d+$", "", name, flags=re.IGNORECASE)
+    name = " ".join(name.replace("_", " ").replace("-", " ").split())
+    name = re.sub(r"\s+v\d[\d.]*(\s+by\s+.*)?$", "", name,
+                  flags=re.IGNORECASE) or name
+    bare = re.sub(r"^NBA JAM\b[\s:]*", "", name, flags=re.IGNORECASE)
+    # "NBA JAM On Fire Edition" alone is the game's own name; leave it whole.
+    if bare and not bare.lower().startswith("on fire"):
+        name = bare
+    return name or "Mod"
+
+
+def same_mod(game, name):
+    """The id of the installed mod that goes by this short name, or None.
+    Part_1 and Part_2 of a package give the same name, and so does a mod an
+    older manager installed under the long one."""
+    want = short_name(name)
+    for m in installed(game):
+        if m["id"] != BASE and (
+                m["id"] == slugify(want) or
+                short_name(m.get("name", m["id"])).lower() == want.lower()):
+            return m["id"]
+    return None
+
+
 def install(game, source, name=None, version="", author="", say=print,
             progress=lambda _done, _total: None):
     """Put a mod into the game folder. `source` is a .pkg or a folder."""
     game = Path(game)
     if not is_game_folder(game):
-        raise RuntimeError("%s is not the game folder" % game)
+        raise RuntimeError(tr("%s is not the game folder", "%s no es la carpeta del juego") % game)
     source = Path(source)
 
+    # Taken before a package is opened: `source` becomes a temporary folder.
+    name = short_name(name or source.name)
     temp = None
     try:
         if source.is_file() and source.suffix.lower() == ".pkg":
@@ -409,10 +560,11 @@ def install(game, source, name=None, version="", author="", say=print,
             source = unpack_here(source, temp, say)
         data = source / "data" if (source / "data").is_dir() else source
         if not (data / "ps3").is_dir() and not (data / "xenon").is_dir():
-            raise RuntimeError("no game data inside that - expected a PS3 mod")
+            raise RuntimeError(tr("no game data inside that - expected a PS3 mod", "no hay datos del juego ahí: se esperaba un mod de PS3"))
 
-        name = name or source.parent.name
-        mod_id = slugify(name)
+        # A mod already here under this name is replaced, not doubled, and
+        # keeps its id so it keeps its saves.
+        mod_id = same_mod(game, name) or slugify(name)
         root = game / MODS_DIR / mod_id
         if root.exists():
             shutil.rmtree(root)
@@ -429,7 +581,7 @@ def install(game, source, name=None, version="", author="", say=print,
 
         base = list(base_game_files(game))
         total = len(base) + len(mod_files)
-        say("Building %s from %d game files and %d mod files"
+        say(tr("Building %s from %d game files and %d mod files", "Creando %s con %d archivos del juego y %d del mod")
             % (mod_id, len(base), len(mod_files)))
 
         done = 0
@@ -456,7 +608,7 @@ def install(game, source, name=None, version="", author="", say=print,
             done += 1
             progress(done, total)
 
-        say("  %d files replaced, %d added, %d archives converted"
+        say(tr("  %d files replaced, %d added, %d archives converted", "  %d archivos reemplazados, %d añadidos, %d convertidos")
             % (replaced, added, converted))
 
         # EA's last roster update, which every published mod carries because
@@ -468,9 +620,9 @@ def install(game, source, name=None, version="", author="", say=print,
         if update.is_file():
             try:
                 n = roster_update.install(str(update), str(root), quiet=True)
-                say("  the roster update came too: %d texture(s) converted" % n)
+                say(tr("  the roster update came too: %d texture(s) converted", "  también venia la actualización de plantillas: %d textura(s)") % n)
             except Exception as exc:                 # noqa: BLE001
-                say("  the bundled roster update would not convert: %s" % exc)
+                say(tr("  the bundled roster update would not convert: %s", "  no se pudo convertir la actualización de plantillas: %s") % exc)
 
         # The announcer keeps the base game's voice but must not name the
         # base game's players. See tools/commentary.py.
@@ -489,10 +641,10 @@ def install(game, source, name=None, version="", author="", say=print,
         (root / SAVE_MARKER).write_text(
             "../../{}/{}\n".format(SAVE_DIR, mod_id), encoding="utf-8")
 
-        say("Redrawing the menus")
+        say(tr("Redrawing the menus", "Actualizando los menús"))
         refresh_menus(game, say)
         refresh_lists(game)
-        say("Installed %s" % name)
+        say(tr("Installed %s", "%s instalado") % name)
         return mod_id
     finally:
         if temp and temp.exists():
@@ -514,11 +666,11 @@ def remove(game, mod_id, keep_saves=True, say=print):
     game = Path(game)
     root = game / MODS_DIR / mod_id
     if not root.is_dir():
-        raise RuntimeError("no mod called %s" % mod_id)
+        raise RuntimeError(tr("no mod called %s", "no existe el mod %s") % mod_id)
     shutil.rmtree(root)
     if not keep_saves:
         shutil.rmtree(game / SAVE_DIR / mod_id, ignore_errors=True)
-    say("Removed %s" % mod_id)
+    say(tr("Removed %s", "%s quitado") % mod_id)
     refresh_menus(game, say)
     refresh_lists(game)
 
@@ -528,7 +680,7 @@ def set_active(game, mod_id):
     game = Path(game)
     mods = installed(game)
     if mod_id not in {m["id"] for m in mods}:
-        raise RuntimeError("no mod called %s" % mod_id)
+        raise RuntimeError(tr("no mod called %s", "no existe el mod %s") % mod_id)
     for m in mods:
         write_mod_list(game, mods, mod_id, m["path"])
 
@@ -538,6 +690,14 @@ def play(game):
     game = Path(game)
     mods = {m["id"]: m for m in installed(game)}
     root = mods.get(active_id(game), mods[BASE])["path"]
+    try:
+        brand_server(root)
+        restore_online(game, root)
+    except Exception:                                # noqa: BLE001
+        pass
+    ini = game / "openjam_online.ini"
+    if ini.is_file() and Path(root).resolve() != game.resolve():
+        shutil.copy2(ini, Path(root) / ini.name)
     exe = game / GAME_EXE
     subprocess.Popen([str(exe), '--game_data_root=%s' % root], cwd=root,
-                     creationflags=NO_WINDOW)
+                     env=game_env(game), creationflags=NO_WINDOW)

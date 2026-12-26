@@ -99,7 +99,9 @@ bool NbaHostPads::Poll(NbaHostPadState& state, bool captured) {
 
   auto selected = std::find_if(pads_.begin(), pads_.end(),
       [this](const Pad& pad) { return pad.id == selected_; });
-  if (captured) {
+  // A dialog can open before any pad was chosen (online invite at boot, pad
+  // detected after the window): pick one below instead of waiting forever.
+  if (captured && selected_ != 0) {
     if (selected == pads_.end()) {
       selected_ = 0;
       return false;

@@ -139,7 +139,7 @@ bool IsVideoRow(uint32_t id) {
 }  // namespace
 
 void NbaVideoTabList(PPCRegister& r1, PPCRegister& r25) {
-  const uint32_t list = r1.u32 + 96;
+  const uint32_t list = (r1.u32 + rex::ppc::kRedZone) + 96;
   const uint32_t n = r25.u32;
   if (n < 2 || n > 3) return;   // a single tab is a screen of its own
   bool audio = false;

@@ -34,7 +34,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PORT = HERE.parent
 BUILD = PORT / "out" / "build" / "local-relwithdebinfo"
-MANAGER = PORT / "out" / "manager" / "dist" / "NBA JAM Mod Manager.exe"
+MANAGER = PORT / "out" / "manager" / "dist" / "NBA JAM Mod Manager Online.exe"
 LINUX_BUILD = PORT / "out" / "build" / "local-linux-relwithdebinfo"
 # The runtime and profiler client come from the SDK. The graphics plugin is
 # taken from beside the game, where the build copies it: it has to be the one
@@ -49,7 +49,7 @@ SHIPPED = [
     ("rexruntimerd.dll", BUILD / "rexruntimerd.dll", "runtime"),
     ("rexgpu-xenosrd.dll", BUILD / "rexgpu-xenosrd.dll", "graphics"),
     ("TracyClientrd.dll", BUILD / "TracyClientrd.dll", "profiler client"),
-    ("NBA JAM Mod Manager.exe", MANAGER, "setup and mods"),
+    ("NBA JAM Mod Manager Online.exe", MANAGER, "setup and mods"),
     ("gamecontrollerdb.txt", PORT / "res" / "gamecontrollerdb.txt",
      "controller mappings"),
     ("gamecontrollerdb.LICENSE.txt",
@@ -106,8 +106,8 @@ INSTALLING
    C:\\Games\\NBA JAM. Avoid Program Files, which Windows will not let the
    game write into.
 2. Copy your game file (the 850 MB one with no extension) into that folder,
-   next to "NBA JAM Mod Manager.exe".
-3. Run "NBA JAM Mod Manager.exe". It finds your copy of the game and offers
+   next to "NBA JAM Mod Manager Online.exe".
+3. Run "NBA JAM Mod Manager Online.exe". It finds your copy of the game and offers
    to unpack it. Press "Unpack it". That takes under a minute and about
    850 MB beside it; your original file is left alone.
 4. Press Play.
@@ -152,7 +152,7 @@ STEAM DECK AND LINUX
 --------------------
 
 This Windows download runs through Proton, mods and all. In desktop mode, add
-"NBA JAM Mod Manager.exe" to Steam as a non-Steam game and set it to run with
+"NBA JAM Mod Manager Online.exe" to Steam as a non-Steam game and set it to run with
 Proton under Properties > Compatibility; add nbajam_ofe.exe the same way to
 go straight into the game. On a Deck it starts fullscreen at the Deck's own
 resolution. There is also a native Linux download, which installs mods from

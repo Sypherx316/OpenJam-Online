@@ -1,0 +1,33 @@
+#!/bin/sh
+# Copies the program next to the AppImage (the image itself is read-only) and runs it there.
+here="${APPDIR:-$(dirname "$(readlink -f "$0")")}"
+base="$(dirname "${APPIMAGE:-$here}")"
+game="${OPENJAM_HOME:-$base/NBA JAM}"
+manager="NBA JAM Mod Manager Online"
+
+say() {
+    printf '%s\n' "$*"
+    if [ ! -t 1 ] && command -v notify-send >/dev/null 2>&1; then notify-send "NBA JAM" "$*" 2>/dev/null; fi
+}
+
+mkdir -p "$game" || { say "Cannot write to $game"; exit 1; }
+if ! cmp -s "$here/app/version.txt" "$game/version.txt"; then
+    cp -R "$here/app/." "$game/" || { say "Could not copy the program to $game"; exit 1; }
+    # Older packages shipped a different mod manager under this name.
+    rm -f "$game/NBA JAM Mod Manager"
+fi
+cd "$game" || exit 1
+export OPENJAM_GAME="$game"
+if [ "$1" = "--manager" ]; then
+    shift
+    exec "$game/$manager" "$game"
+fi
+if [ ! -f default.xex ] || [ ! -d data ]; then
+    printf '%s\n' "No unpacked game in $game yet: opening the Mod Manager (see README.txt there)."
+    exec "$game/$manager"
+fi
+# Audio buffer: without this, sound can be muffled and choppy (PipeWire). Set your own to override.
+export PIPEWIRE_LATENCY="${PIPEWIRE_LATENCY:-256/48000}"
+export SDL_AUDIO_DEVICE_SAMPLE_FRAMES="${SDL_AUDIO_DEVICE_SAMPLE_FRAMES:-256}"
+export LD_LIBRARY_PATH="$game${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec "$game/nbajam_ofe" "$@"

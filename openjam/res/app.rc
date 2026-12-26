@@ -10,3 +10,9 @@
 // keep the flaming ball, because at that size the text is unreadable mush.
 
 1 ICON "nbajam_ofe.ico"
+
+// The keyboard versions of the Controls screen's tabs, drawn by
+// tools/make_controls_art.ps1 and shown by minimal/controls_help_013.cpp.
+101 RCDATA "controls/onball.png"
+102 RCDATA "controls/defense.png"
+103 RCDATA "controls/offball.png"

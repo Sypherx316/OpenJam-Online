@@ -1,0 +1,15 @@
+# Online play through a SERVER OPENJAM server.
+# Copy this file as "openjam_online.ini" next to the game and fill it in.
+# Without this file the game does not use the network.
+server=YOUR.SERVER.OR.IP
+port=36000
+# Account on that server (needed for friends, invites and rooms). Create it at
+# http://YOUR.SERVER.OR.IP:36000/web
+#usuario=YourUsername
+#clave=YourPassword
+# Optional: online name (max 15 characters). Defaults to the account name.
+#gamertag=MyName
+# Optional: fixed XUID (16 hex digits, starts with 0009). If missing it is derived from the MAC.
+#xuid=0009000012345678
+# Direct player-to-player mode (UDP 3659 must be open): environment variable OPENJAM_DIRECT=1.
+# By default the server relay is used.

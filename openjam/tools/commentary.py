@@ -36,6 +36,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from uilang import tr
 
 SENTENCES = "data/xenon/audio/speech/sentence/commentary/sentences.xml"
 
@@ -119,7 +120,7 @@ def strip_root(root, say=print):
     tmp = path.with_suffix(".xml.tmp")
     tmp.write_bytes((b"\xef\xbb\xbf" if bom else b"") + out.encode("utf-8"))
     os.replace(tmp, path)    # a new file: the base game's copy is untouched
-    say("  commentary: %d sentence(s) no longer name a player" % changed)
+    say(tr("  commentary: %d sentence(s) no longer name a player", "  comentarios: %d frase(s) ya no nombran a un jugador") % changed)
     return changed
 
 
