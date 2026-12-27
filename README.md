@@ -67,6 +67,7 @@ play. GTTeancum agreed in the same [pull request](https://github.com/GTTeancum/O
 
 ## What is new in 2.0
 
+- **Fast connection** to the online server (no 20 second wait).
 - **Online play** through the "SERVER OPENJAM" account server.
 - **Accounts** created on the web and confirmed by an e-mail code. The game folder holds a
   personal game key, not your password.

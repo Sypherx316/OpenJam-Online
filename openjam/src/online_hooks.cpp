@@ -107,3 +107,18 @@ REX_HOOK_RAW(sub_82827F88) {
   }
   __imp__sub_82827F88(ctx, base);
 }
+
+// LoadIspAccountInfo (sub_825D1DF0) waits 20 s for the account country, which this port never
+// delivers ("ZZ" = unknown), then carries on anyway. Expire that one deadline at once.
+// this+52 = state (1 = waiting), this+56 = deadline, r4 = now (ms). Guest memory is big endian.
+extern "C" REX_FUNC(__imp__sub_825D1DF0);
+REX_HOOK_RAW(sub_825D1DF0) {
+  const uint32_t self = ctx.r3.u32;
+  const uint32_t now = __builtin_bswap32(ctx.r4.u32);
+  __imp__sub_825D1DF0(ctx, base);
+  uint32_t state;
+  std::memcpy(&state, base + self + 52, sizeof(state));
+  if (__builtin_bswap32(state) == 1) {
+    std::memcpy(base + self + 56, &now, sizeof(now));
+  }
+}
