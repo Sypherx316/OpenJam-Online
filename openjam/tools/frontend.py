@@ -3,19 +3,19 @@
 
 The stock main menu is built for a console that is still online: four text
 entries, then a row of five icons for party sessions, leaderboards,
-achievements, help and exit, and a JAMnet panel that spends its life saying it
-cannot reach EA's servers. Three of those icons lead nowhere any more and the
-panel never has anything to show.
+achievements, help and exit, and a JAMnet panel. Three of those icons lead
+nowhere any more.
 
 What this leaves instead is six text entries - JAM NOW, ROAD TRIP, ONLINE
-ARENA, HOW TO PLAY, OPTIONS, EXIT GAME - and the panel given over to the mods
-that are installed, with the active one marked.
+ARENA, HOW TO PLAY, OPTIONS, EXIT GAME. The JAMnet panel is left exactly as
+shipped: it shows the online leaderboards, and the list of installed mods is
+drawn over it on the main menu by src/mod_picker.cpp. Drawing it inside the
+panel's own movie covered the leaderboard everywhere else the panel appears.
 
 Nothing here is a new screen. Every change is made inside the game's own
 files, and under the one rule that makes editing them safe: no length ever
-changes. Entries are rewritten inside their own bytecode, the panel's text box
-is resized by changing four numbers, and the words come from the language
-database, rewritten in place. See tools/apt.py and tools/locdb.py.
+changes. Entries are rewritten inside their own bytecode and the words come from the
+language database, rewritten in place. See tools/apt.py and tools/locdb.py.
 
 Usage:
     python tools/frontend.py <game root>
@@ -39,65 +39,6 @@ PANEL = "data/xenon/fe/bounce/components/jamnet/jamfeed.ast"
 STRINGS = "data/xenon/loc/{}.db"
 DEFAULT_LANGUAGE = "eng_us"
 
-# The panel's message field, sized and placed for a paragraph in the middle of
-# an empty panel. A list wants the whole panel, from the top, ranged left.
-PANEL_FIELD = "txtStatusMessage"
-# TEXT_SIZE is the point size of the list: 16 as the game shipped it, 20 here so it can be read
-# from the couch. A line is 1.25 times the size, which sets the geometry of the boxes below.
-TEXT_SIZE = 20.0
-LINE = TEXT_SIZE * 1.25
-PANEL_BOX = {"width": 430.0, "height": 424.0, "x": 46.0, "y": 44.0,
-             "align": "left", "size": TEXT_SIZE}
-
-# A box around every row: orange around the mod that is loaded, blue around
-# the rest, as the design has it.
-#
-# A screen cannot be given new objects, so a box is two objects the panel
-# already places and no longer needs, pointed at the one piece of art in it
-# that is a plain light tile. The first is stretched to the size of the box
-# and takes the colour; the second is stretched two units smaller, sits on top
-# in the panel's own near-black, and cuts the middle out. What is left is an
-# outline.
-#
-# Four things had to be true and none of them was obvious.
-#
-# The panel positions and sizes these objects in its setup, for a leaderboard
-# that offline never arrives, so every statement naming one is silenced first
-# or the movie's placement is overwritten before the first frame.
-#
-# A placement only takes a colour if its flags say it has one. That is why
-# half of these ignored a tint and half took it, and it is a one-bit fix -
-# apt.place sets it.
-#
-# The colour multiplies, so it can tint art but never brighten it. The panel's
-# own frame is nearly black and comes out nearly black whatever it is tinted;
-# the light tile is the only art here that takes a colour and shows it.
-#
-# And a slot has to sit directly on the panel. The gloss overlay looks like a
-# candidate and is not: it hangs off a parent that is scaled, so a box put
-# there comes out wider than the panel and over its edge.
-CARD_ART = 46                       # the one plain light tile the panel has
-CARD_EDGE = ("mcPanelGradient", "mcUpperLine", "mcLowerLine", "mcArrow")
-CARD_FILL = ("mcScrollBar", "mcItemList", "mcItemGrid", "mcHighlight")
-CARD_ACTIVE = 0xFFFFA23C
-CARD_IDLE = 0xFF4A86E8
-CARD_INSIDE = 0xFF0B1220            # the panel's own near-black
-CARD_BORDER = 2.0
-
-# Geometry in the panel's own units, measured off the screen: a line of
-# 16-point text is 20 units, a row is three of them, the first starts at 76,
-# and the tile is two units wide by one and a bit tall.
-CARD_TOP = 44.0 + 2 * LINE - 8.0     # under the two header lines
-CARD_PITCH = 3 * LINE                # title, detail, blank
-CARD_HEIGHT = CARD_PITCH - 6.0
-CARD_X = 26.0
-CARD_WIDTH = 446.0
-ART_W, ART_H = 2.0, 1.63
-
-# Where the mod list is written. It is the "cannot reach the servers" message,
-# which is what the panel shows when it has no feed - which offline is always.
-PANEL_TEXT = "TXT_JAMNET_REQUIRED_CONNECTION"
-
 # And the footer's name for the Y button, which used to open the storefront.
 # It takes the left trigger as well, so that a restart cannot happen by
 # accident in a match - see src/mod_swap.cpp for why the runtime cannot simply
@@ -108,45 +49,10 @@ FOOTER_Y = ("TXT_DOWNLOAD_CONTENT", "Choose a mod (+LT)")
 # friend over Xbox Live.
 FOOTER_DROP = "CODE_SQUARE"
 
-# Space for the mod list is borrowed from the online lobby's strings, which an
-# offline build can never reach. See LocDb.space.
+# Room for a longer string is borrowed from the online lobby's strings, which
+# the port never shows. See LocDb.space.
 def expendable(token):
     return token.startswith("OSDK_OL")
-
-
-# Plain words: this field does not draw the game's inline [LT]/[Y] button tokens (tried; they print as
-# written). The pictures of the buttons are in the chooser's own plate, see src/mod_picker.cpp.
-FOOTNOTE = "Hold LT and press Y to change mods."
-ABOUT_BASE = "The game as EA shipped it"
-ABOUT_MOD = "Teams, players, courts and art"
-MAX_DETAIL = 40
-
-
-def about(m):
-    """What a row says under its name: a version and author if the mod gives them, else what a mod is."""
-    who = []
-    if m.get("version"):
-        who.append("v%s" % m["version"])
-    if m.get("author"):
-        who.append("by %s" % m["author"])
-    text = " ".join(who) if who else ABOUT_MOD
-    return text if len(text) <= MAX_DETAIL else text[:MAX_DETAIL - 1] + "."
-
-
-def panel_text(mods, active):
-    """The list the panel shows: the base game, then every mod installed."""
-    rows = [("BASE GAME", ABOUT_BASE, active is None)]
-    for m in mods:
-        rows.append((str(m.get("name") or m.get("id") or "?").upper(), about(m),
-                     m.get("id") == active))
-
-    out = ["MODS", ""]
-    for title, detail, on in rows:
-        out.append(title + ("        ACTIVE" if on else ""))
-        out.append(detail)
-        out.append("")
-    out.append(FOOTNOTE)
-    return "\n".join(out)
 
 
 # Where a root keeps the three files this rewrites, exactly as they arrived.
@@ -217,37 +123,16 @@ def rewrite(sources, outputs, mods, active):
                 % (len(apt.DEAD_XBOX_LIVE) + len(apt.AS_TEXT),
                    len([r for r in rows if r["array"] == 2])))
 
-    feed = apt.Screen(str(panel))
-    apt.reshape_field(feed, PANEL_FIELD, **PANEL_BOX)
-    rows = [None] + [m.get("id") for m in mods]
-    b = CARD_BORDER
-    for i, (edge, fill) in enumerate(zip(CARD_EDGE, CARD_FILL)):
-        apt.silence(feed, edge)
-        apt.silence(feed, fill)
-        if i >= len(rows):
-            apt.place(feed, edge, sy=0.0)       # no row, no box
-            apt.place(feed, fill, sy=0.0)
-            continue
-        top = CARD_TOP + CARD_PITCH * i
-        apt.place(feed, edge, char=CARD_ART, x=CARD_X, y=top,
-                  sx=CARD_WIDTH / ART_W, sy=CARD_HEIGHT / ART_H,
-                  colour=CARD_ACTIVE if rows[i] == active else CARD_IDLE)
-        apt.place(feed, fill, char=CARD_ART, x=CARD_X + b, y=top + b,
-                  sx=(CARD_WIDTH - 2 * b) / ART_W,
-                  sy=(CARD_HEIGHT - 2 * b) / ART_H, colour=CARD_INSIDE)
-    feed.save(str(outputs[1]))
-    done.append("panel: %d box(es), orange on row %d"
-                % (min(len(rows), len(CARD_EDGE)),
-                   rows.index(active) + 1 if active in rows else 1))
+    # Copied as it came, which also puts it back in a root an earlier version
+    # had drawn the mod list into.
+    shutil.copyfile(panel, outputs[1])
+    done.append("panel: as shipped")
 
     db = locdb.LocDb(str(strings))
     for token, text in apt.RETEXT + (FOOTER_Y,):
         db.set(token, text, expendable=expendable)
-    text = panel_text(mods, active)
-    db.set(PANEL_TEXT, text, expendable=expendable)
     db.save(str(outputs[2]))
-    done.append("text: %d strings, and a mod list of %d character(s)"
-                % (len(apt.RETEXT) + 1, len(text)))
+    done.append("text: %d strings" % (len(apt.RETEXT) + 1))
     return done
 
 
