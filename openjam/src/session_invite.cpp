@@ -166,34 +166,8 @@ REX_HOOK_RAW(sub_82A8C680) {
   __imp__sub_82A8C680(ctx, base);
 }
 
-// Diagnostic: the Playgroups notification dispatcher. Says which handler receives each room notice
-// (0x33 = you joined), to find out why a guest's game ignores it.
-extern "C" REX_FUNC(__imp__sub_826F9528);
-REX_HOOK_RAW(sub_826F9528) {
-  const uint32_t self = ctx.r3.u32;
-  const uint32_t command = ctx.r4.u32 & 0xFFFF;
-  if (command >= 0x32 && command <= 0x35 && self != 0) {
-    const uint32_t at = self + 36;
-    REXLOG_INFO("[DIAG] room notice {:#x}: component {:08X} +36: {:08X} {:08X} {:08X} {:08X} {:08X} {:08X}", command,
-                self, Get32(base + at), Get32(base + at + 4), Get32(base + at + 8), Get32(base + at + 12),
-                Get32(base + at + 16), Get32(base + at + 20));
-    for (uint32_t off = 52; off <= 132; off += 16) {
-      REXLOG_INFO("[DIAG] room notice +{}: {:08X} {:08X} {:08X} {:08X}", off, Get32(base + self + off),
-                  Get32(base + self + off + 4), Get32(base + self + off + 8), Get32(base + self + off + 12));
-    }
-  }
-  __imp__sub_826F9528(ctx, base);
-}
-
-// Diagnostic: the handler of notice 0x32 (the laptop froze right after it). Remove before publishing.
-extern "C" REX_FUNC(__imp__sub_82690CB0);
-REX_HOOK_RAW(sub_82690CB0) {
-  REXLOG_INFO("[DIAG] aviso 0x32: r3 {:08X} r4 {:08X}", ctx.r3.u32, ctx.r4.u32);
-  __imp__sub_82690CB0(ctx, base);
-}
-
-// Diagnostic: ProtoTunnel receive(tunnel object, out, size, packet, length, sockaddr). Says which
-// tunnel took each packet. Logs only when something changes. Remove before publishing.
+// ProtoTunnel receive(tunnel object, out, size, packet, length, sockaddr): find which tunnel took the
+// packet, to recover a tunnel the other side has reopened.
 extern "C" REX_FUNC(__imp__sub_82846208);
 REX_HOOK_RAW(sub_82846208) {
   constexpr uint32_t kTunnels = 4, kFirst = 148, kSize = 2992;
@@ -206,11 +180,6 @@ REX_HOOK_RAW(sub_82846208) {
     __imp__sub_82846208(ctx, base);
     return;
   }
-  // Read before the call: the game rewrites the packet and the sender address.
-  const uint32_t port = get16(base + from + 2);
-  const uint32_t address = Get32(base + from + 4);
-  uint8_t head[8] = {};
-  std::memcpy(head, base + packet, length < 8 ? length : 8);
   uint32_t before[kTunnels];
   for (uint32_t i = 0; i < kTunnels; ++i) before[i] = get16(base + tunnels + kFirst + i * kSize + 668);
 
@@ -225,9 +194,6 @@ REX_HOOK_RAW(sub_82846208) {
   }
 
   static std::mutex lock;
-  static std::array<uint32_t, 1 + kTunnels * 5> last_table{};
-  static std::array<uint32_t, 5> last_packet{};
-  static uint32_t repeated = 0;
   std::lock_guard<std::mutex> guard(lock);
 
   // Fix: one side can drop its tunnel and open a new one while the other keeps the old one. The new
@@ -257,138 +223,5 @@ REX_HOOK_RAW(sub_82846208) {
     }
   }
 
-  std::array<uint32_t, 1 + kTunnels * 5> table{count};
-  for (uint32_t i = 0; i < count; ++i) {
-    const uint8_t* at = base + tunnels + kFirst + i * kSize;
-    uint32_t* row = table.data() + 1 + i * 5;
-    row[0] = Get32(at);                 // id of the other side
-    row[1] = Get32(at + 4);             // address
-    row[2] = get16(at + 44);            // port
-    row[3] = get16(at + 1696);          // address fixed, users
-    row[4] = at[1700];                  // hello still pending
-  }
-  if (table != last_table) {
-    last_table = table;
-    REXLOG_INFO("[DIAG] tunnel table {:08X}: {} tunnels", tunnels, count);
-    for (uint32_t i = 0; i < count; ++i) {
-      const uint32_t* row = table.data() + 1 + i * 5;
-      REXLOG_INFO("[DIAG] tunnel {}: id {:08X} addr {:08X}:{} pinned/uses {:04X} pending greeting {}", i, row[0], row[1],
-                  row[2], row[3], row[4]);
-    }
-  }
-
-  const std::array<uint32_t, 5> seen{address, port, static_cast<uint32_t>(taken),
-                                     result > 0 ? 1u : static_cast<uint32_t>(result), length};
-  if (seen != last_packet || ++repeated >= 500) {
-    last_packet = seen;
-    REXLOG_INFO(
-        "[DIAG] tunnel packet from {:08X}:{} len {} [{:02X}{:02X}{:02X}{:02X} {:02X}{:02X}{:02X}{:02X}] -> tunnel {} "
-        "result {} (identical before: {})",
-        address, port, length, head[0], head[1], head[2], head[3], head[4], head[5], head[6], head[7], taken, result,
-        repeated);
-    repeated = 0;
-  }
 }
 
-// Diagnostic: the online session state machine of a match. In a match that stays "synchronizing"
-// the guest never sends its first data block (SUSR): these say whether its machine was never
-// started or where it stopped. Remove before publishing.
-extern "C" REX_FUNC(__imp__sub_8265C758);  // set state(object, state)
-REX_HOOK_RAW(sub_8265C758) {
-  REXLOG_INFO("[DIAG] match state: object {:08X} state {} from {:08X}", ctx.r3.u32, ctx.r4.u32,
-              static_cast<uint32_t>(ctx.lr));
-  __imp__sub_8265C758(ctx, base);
-}
-
-extern "C" REX_FUNC(__imp__sub_826705D0);  // starts the exchange (SARB, SRAD, SUSR)
-REX_HOOK_RAW(sub_826705D0) {
-  REXLOG_INFO("[DIAG] match state: exchange starts, object {:08X} from {:08X}", ctx.r3.u32 - 20,
-              static_cast<uint32_t>(ctx.lr));
-  __imp__sub_826705D0(ctx, base);
-}
-
-extern "C" REX_FUNC(__imp__sub_826704F8);  // event(object, ?, event, data)
-REX_HOOK_RAW(sub_826704F8) {
-  REXLOG_INFO("[DIAG] match state: event {} object {:08X} from {:08X}", ctx.r5.u32, ctx.r3.u32,
-              static_cast<uint32_t>(ctx.lr));
-  __imp__sub_826704F8(ctx, base);
-}
-
-extern "C" REX_FUNC(__imp__sub_8266E678);  // goes to state 9 only if byte +429 is set
-REX_HOOK_RAW(sub_8266E678) {
-  REXLOG_INFO("[DIAG] match state: step to 9, object {:08X} mark {} from {:08X}", ctx.r3.u32 - 20,
-              base[ctx.r3.u32 + 429], static_cast<uint32_t>(ctx.lr));
-  __imp__sub_8266E678(ctx, base);
-}
-
-// Diagnostic: after the exchange the host's referee has to send the first 'A' message by itself.
-// These tell apart "it never asked", "a member is missing" and "neither thinks it is the referee".
-// Remove before publishing.
-namespace {
-// Logs a line only when what it says changes (some of these run every frame).
-void LogIfChanged(uint32_t key, uint64_t value, const char* what) {
-  static std::mutex mutex;
-  static std::map<uint64_t, uint64_t> last;
-  std::lock_guard<std::mutex> guard(mutex);
-  const uint64_t slot = (static_cast<uint64_t>(key) << 32) | static_cast<uint8_t>(what[0]);
-  const auto found = last.find(slot);
-  if (found != last.end() && found->second == value) return;
-  last[slot] = value;
-  REXLOG_INFO("[DIAG] referee: {} {:08X} = {:016X}", what, key, value);
-}
-}  // namespace
-
-extern "C" REX_FUNC(__imp__sub_8265CA18);  // players: +48 count, +52 my index, +56 self
-REX_HOOK_RAW(sub_8265CA18) {
-  const uint32_t main = ctx.r3.u32;
-  __imp__sub_8265CA18(ctx, base);
-  if (main) {
-    LogIfChanged(main, (static_cast<uint64_t>(Get32(base + main + 48)) << 32) | Get32(base + main + 52),
-                 "players|index");
-  }
-}
-
-extern "C" REX_FUNC(__imp__sub_8266DFB8);  // the referee is asked for something
-REX_HOOK_RAW(sub_8266DFB8) {
-  REXLOG_INFO("[DIAG] referee: request, channel {:08X} from {:08X}", ctx.r3.u32, static_cast<uint32_t>(ctx.lr));
-  __imp__sub_8266DFB8(ctx, base);
-}
-
-extern "C" REX_FUNC(__imp__sub_8266B6A8);
-REX_HOOK_RAW(sub_8266B6A8) {
-  REXLOG_INFO("[DIAG] referee: send path I, channel {:08X} from {:08X}", ctx.r3.u32,
-              static_cast<uint32_t>(ctx.lr));
-  __imp__sub_8266B6A8(ctx, base);
-}
-
-extern "C" REX_FUNC(__imp__sub_8266AA60);  // false = a member is not complete: nothing is sent
-REX_HOOK_RAW(sub_8266AA60) {
-  const uint32_t self = ctx.r3.u32;
-  __imp__sub_8266AA60(ctx, base);
-  LogIfChanged(self, ctx.r3.u32 & 0xFF, "all complete");
-}
-
-extern "C" REX_FUNC(__imp__sub_8265ED18);  // is this member complete
-REX_HOOK_RAW(sub_8265ED18) {
-  const uint32_t member = ctx.r3.u32;
-  __imp__sub_8265ED18(ctx, base);
-  if (member) {
-    LogIfChanged(member, (static_cast<uint64_t>(Get32(base + member + 112)) << 32) |
-                             (static_cast<uint64_t>(base[member + 116]) << 8) | (ctx.r3.u32 & 0xFF),
-                 "member threshold|mark|complete");
-  }
-}
-
-extern "C" REX_FUNC(__imp__sub_8266E148);  // message of the referee channel: I, R, A or X
-REX_HOOK_RAW(sub_8266E148) {
-  REXLOG_INFO("[DIAG] referee: message arrives '{}', channel {:08X}",
-              ctx.r5.u32 ? static_cast<char>(base[ctx.r5.u32]) : '?', ctx.r3.u32);
-  __imp__sub_8266E148(ctx, base);
-}
-
-extern "C" REX_FUNC(__imp__sub_8265C8B0);  // subscribes a channel (r4 = tag)
-REX_HOOK_RAW(sub_8265C8B0) {
-  const uint32_t tag = ctx.r4.u32;
-  __imp__sub_8265C8B0(ctx, base);
-  REXLOG_INFO("[DIAG] referee: subscription {:08X} result {:08X}", tag, ctx.r3.u32);
-}

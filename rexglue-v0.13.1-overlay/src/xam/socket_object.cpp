@@ -68,23 +68,6 @@ struct PendingReceive {
 
 namespace {
 
-// [DIAG] remove before publishing: short greeting packets (CommUDP) going through the UDP sockets.
-void DiagHandshake(const char* dir, const void* sock, const u8* data, int len, u32 ip, u16 port) {
-  if (!data || len < 12 || len > 24) return;
-  bool hello = false;
-  for (int i = 2; i + 5 < len && !hello; ++i) {
-    hello = data[i] == 0 && (data[i + 1] == 0xC0 || data[i + 1] == 0x80) && data[i + 2] == 0 &&
-            data[i + 3] == 0 && data[i + 4] == 0 && data[i + 5] <= 5;
-  }
-  static std::atomic<int> count{0};
-  if (!hello || count.fetch_add(1) >= 2000) return;
-  char hex[64] = {};
-  for (int i = 0; i < len; ++i) std::snprintf(hex + i * 2, 3, "%02x", data[i]);
-  REXXAM_WARN("[DIAG] saludo {} sock {} {}.{}.{}.{}:{} len {} {}", dir, sock, ip >> 24,
-              (ip >> 16) & 255, (ip >> 8) & 255, ip & 255, port, len, hex);
-}
-
-
 using rex::platform::SocketReady;
 
 constexpr u32 kFIONBIO = 0x8004667E;
@@ -693,7 +676,6 @@ int SocketObject::RecvFrom(u8* buf, u32 buf_len, u32 flags, N_XSOCKADDR_IN* from
     from->sin_port = ntohs(nfrom.sin_port);
     std::memset(from->x_sin_zero, 0, sizeof(from->x_sin_zero));
   }
-  DiagHandshake("in", this, buf, ret, ntohl(nfrom.sin_addr.s_addr), ntohs(nfrom.sin_port));
 
   if (from_len) {
     *from_len = static_cast<u32>(nfromlen);
@@ -727,7 +709,6 @@ ReceiveResult SocketObject::TryRecvFrom(u8* buf, u32 buf_len, u32 flags) const {
 #endif
   result.from.sin_port = ntohs(nfrom.sin_port);
   std::memset(result.from.x_sin_zero, 0, sizeof(result.from.x_sin_zero));
-  DiagHandshake("in", this, buf, result.received, result.from.sin_addr, result.from.sin_port);
   result.from_len = static_cast<u32>(nfromlen);
   return result;
 }
@@ -737,7 +718,6 @@ bool SocketObject::StartReceive(kernel::IObjectTable& table, kernel::ObjectPin p
   std::lock_guard lock(receive_mutex);
   if (pending_receive) {
     if (!pending_receive->finishing.load(std::memory_order_acquire)) {
-      REXXAM_WARN("[DIAG] saludo lectura rechazada, sock {}", static_cast<const void*>(this));
       return false;
     }
     Join(*pending_receive);
@@ -801,9 +781,6 @@ int SocketObject::SendTo(u8* buf, u32 buf_len, u32 flags, N_XSOCKADDR_IN* to, u3
   }
 #endif
 
-  if (to) {
-    DiagHandshake("out", this, buf, static_cast<int>(buf_len), to->sin_addr, to->sin_port);
-  }
   int ret;
   do {
     ret = socket.SendTo(buf, static_cast<i32>(buf_len), static_cast<i32>(flags),

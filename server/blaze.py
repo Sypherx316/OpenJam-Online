@@ -1790,7 +1790,7 @@ def start_tunnel_relay_multi(my_ip, log, bind_ip=None, port=None):
             grp["backlog"][:] = [b for b in grp["backlog"] if b[0] > now - 3][-200:]
             if sender not in grp["peers"]:
                 grp["peers"].append(sender)
-                grp["n"] = 0  # [DIAG] log the start of each connection again
+                grp["n"] = 0
                 names = ",".join(sorted(key)) if key else "no match"
                 log(f"TUNNEL 3659: new game {sender[0]}:{sender[1]} in match [{names}] "
                     f"({len(grp['peers'])} so far; active matches: {len(groups)})")
@@ -1805,9 +1805,6 @@ def start_tunnel_relay_multi(my_ip, log, bind_ip=None, port=None):
             grp["backlog"].append((now, sender, data))
             grp["n"] += 1
             state["count"] += 1
-            if grp["n"] <= 150:  # [DIAG] remove before release
-                to = " ".join(p[0] for p in grp["peers"] if p != sender) or "nadie"
-                log(f"TUNEL 3659: {sender[0]}:{sender[1]} -> {to} manda {len(data)} bytes: {data[:48].hex()}")
             for peer in grp["peers"]:
                 if peer != sender:
                     try:

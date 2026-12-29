@@ -340,13 +340,13 @@ bool NbaQuickMatchBusy() {
 }
 
 void NbaQuickMatchStop() {
-  if (ClockMs() < g_quick_until.exchange(0)) REXLOG_INFO("[DIAG] qm: stopped by friends panel");
+  g_quick_until = 0;
 }
 
 // friends.cpp: the server already paired us with someone, the search ended. The game does not say (does not call cancel),
 // and without this the next invite believed it was still searching: nothing was pressed and the other searched alone.
 void NbaQuickMatchMatched() {
-  if (ClockMs() < g_quick_until.exchange(0)) REXLOG_INFO("[DIAG] qm: stopped, server says already matched");
+  g_quick_until = 0;
   g_searching = false;
 }
 
@@ -378,20 +378,6 @@ void NbaQuickMatchPad(uint16_t& bits) {
   const int64_t now = ClockMs();
   if (g_quick_new.exchange(false)) menu_done = tries = seen = reads = 0, rest_until = 0, arena_since = 0;
   if (now >= g_quick_until.load()) return;
-  // Why nothing gets pressed: one line each time the state changes.
-  {
-    static std::string last;
-    int current = -1, count = -1;
-    const bool listed = Read(list, current, count);
-    char state[200];
-    std::snprintf(state, sizeof state, "searching %d court %d menu %d arena %d arena_now %d menu_done %d list %d %d/%d",
-                  g_searching.load(), on_court, on_menu, NbaArenaStillThere(), NbaFrontEndArena(), menu_done, listed,
-                  current, count);
-    if (state != last) {
-      REXLOG_INFO("[DIAG] qm: {}", state);
-      last = state;
-    }
-  }
   if (reads > 0) {
     --reads;
     bits |= pressing;
