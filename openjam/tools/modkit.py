@@ -685,9 +685,31 @@ def set_active(game, mod_id):
         write_mod_list(game, mods, mod_id, m["path"])
 
 
+def unlock_legends(game):
+    """Legends locks both Road Trip teams; free the user's side (Team index 0)."""
+    for path in Path(game).glob("mods/*legends*/data/common/gamemode/rc_*.xml"):
+        try:
+            data = path.read_bytes()
+            lines = data.splitlines(True)
+            for i, line in enumerate(lines):
+                if b'<Team index="0"' in line:
+                    for key in (b"teameditable", b"playereditable"):
+                        line = line.replace(key + b'="false"', key + b'="true"')
+                    lines[i] = line
+            fixed = b"".join(lines)
+            if fixed != data:
+                # A new file, so a hard link shared with another copy survives.
+                temp = path.with_suffix(".tmp")
+                temp.write_bytes(fixed)
+                os.replace(temp, path)
+        except OSError as exc:
+            print("Legends unlock skipped:", exc)
+
+
 def play(game):
     """Start whichever root is active."""
     game = Path(game)
+    unlock_legends(game)
     mods = {m["id"]: m for m in installed(game)}
     root = mods.get(active_id(game), mods[BASE])["path"]
     try:

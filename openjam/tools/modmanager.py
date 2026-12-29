@@ -240,6 +240,7 @@ class Manager(tk.Tk):
             "status": (text, 9),
         }
         self._build()
+        modkit.unlock_legends(self.game)
         online_panel.add_online_panel(self, self.game)
         self.refresh()
         self.after(80, self._drain)
@@ -679,6 +680,8 @@ def main():
     if package:
         window.after(300, lambda: window.begin_install(package, name))
     window.mainloop()
+    # A mod installed during this session is unlocked before the game is next run.
+    modkit.unlock_legends(window.game)
     return 0
 
 
