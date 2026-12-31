@@ -19,7 +19,7 @@ page.
 
 Nothing else has to be installed, and you do not need the original OpenJam.
 
-## PlayStation 5 (homebrew): [openjam-online-ps5](https://github.com/Sypherx316/openjam-online-ps5)
+# PlayStation 5 (homebrew): [openjam-online-ps5](https://github.com/Sypherx316/openjam-online-ps5)
 
 ## Install on Windows
 
