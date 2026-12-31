@@ -8,6 +8,8 @@ A community continuation of [OpenJam](https://github.com/GTTeancum/OpenJam) by
 **[GTTeancum](https://github.com/GTTeancum)**. Everything you need to install and play is on this
 page.
 
+**PlayStation 5 (homebrew):** see [openjam-online-ps5](https://github.com/Sypherx316/openjam-online-ps5).
+
 ![An online match between two players](screenshots/online-match.jpg)
 
 ## What you need
