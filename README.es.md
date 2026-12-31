@@ -8,8 +8,6 @@ Una continuación comunitaria de [OpenJam](https://github.com/GTTeancum/OpenJam)
 **[GTTeancum](https://github.com/GTTeancum)**. Todo lo que necesitas para instalar y jugar está en
 esta página.
 
-**PlayStation 5 (homebrew):** mira [openjam-online-ps5](https://github.com/Sypherx316/openjam-online-ps5).
-
 ![Partida en línea entre dos jugadores](screenshots/online-match.jpg)
 
 ## Qué necesitas
@@ -21,6 +19,8 @@ esta página.
 - Unos 2 GB libres, más unos 850 MB por cada mod.
 
 No hay que instalar nada más, ni hace falta el OpenJam original.
+
+## PlayStation 5 (homebrew): [openjam-online-ps5](https://github.com/Sypherx316/openjam-online-ps5)
 
 ## Instalar en Windows
 
