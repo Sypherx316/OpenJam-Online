@@ -1,5 +1,7 @@
 # OpenJam Online 2.0
 
+[![descargas](https://img.shields.io/github/downloads/Sypherx316/OpenJam-Online/total?label=descargas)](https://github.com/Sypherx316/OpenJam-Online/releases)
+
 [English](README.md) | **Español**
 
 **NBA JAM: On Fire Edition en PC, con juego en línea.**
