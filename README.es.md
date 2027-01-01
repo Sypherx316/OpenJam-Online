@@ -22,6 +22,8 @@ No hay que instalar nada más, ni hace falta el OpenJam original.
 
 # PlayStation 5 (homebrew): [openjam-online-ps5](https://github.com/Sypherx316/openjam-online-ps5)
 
+**[Descargar NbaJam-online-Ps5.zip](https://github.com/Sypherx316/OpenJam-Online/raw/main/ps5/NbaJam-online-Ps5.zip)** (PS5 con jailbreak; la instalación está en INSTALACION.txt dentro del ZIP).
+
 ## Instalar en Windows
 
 1. **[Descarga OpenJam-Online-2.0-win64.zip](https://github.com/Sypherx316/OpenJam-Online/releases/download/v2.0/OpenJam-Online-2.0-win64.zip)**
